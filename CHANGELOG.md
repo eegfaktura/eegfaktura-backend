@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.24.0] – 2026-11-29
+
 ### Added
 - **Legal form „keine“** (platform#287): gRPC `RegisterEegRequest.EEG_LEGAL` gets `keine = 3` and the MQTT
   `register-eeg` schema (`model/registration.schema.json`) the value `keine`, for communities without a legal entity
