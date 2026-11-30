@@ -17,6 +17,9 @@ JSON contract of the routes `/bulkchange/*` between eegfaktura-backend and eegfa
 | `apply.file.request.json` | `POST /bulkchange/apply` | the file rule again (with its values) and the changed hit |
 | `apply.file.response.json` | `POST /bulkchange/apply` | the written hit of the file rule |
 | `error.response.json` | all | error body (here 409: another run or a tariff archive holds the lock) |
+| `bankdata.preview.response.json` | `POST /bulkchange/bankdata/preview` (no body) | „Bankdaten übernehmen“: counters and one row per member of the platform community |
+| `bankdata.apply.request.json` | `POST /bulkchange/bankdata/apply` | body: the `CHANGED` rows with their fingerprints `expectedOld`/`expectedNew` |
+| `bankdata.apply.response.json` | `POST /bulkchange/bankdata/apply` | written rows, skipped rows with reason |
 
 **Origin:** written by hand for the backend PR of the bulk change (feat/bulk-change); the scenario is built in
 `api/bulkChangeContract_test.go` (tenant `TE000441`, four members), which compares the live answers of the
@@ -42,3 +45,11 @@ Notes for the reader of the contract:
   most 5,000, number and value not empty and at most 100 characters (else 6100). A member is matched by its number,
   trimmed and case-insensitive, otherwise exactly. `counts.unchangedNotInFile` and `notFound` (numbers of the file
   without a member, as written in the file) appear only for `FROM_FILE`, and only when not 0 or empty. Apply sends the rule with its values again.
+
+- `bankdata/*` (konzept-bankdaten-plattform-gemeinschaft.md; scenario in `api/bankDataController_test.go`, platform
+  community `TE000445`): classes `CHANGED`, `UNCHANGED_TARGET`, `NO_ACCOUNT`, `NOT_MATCHABLE` with `reason`
+  `NO_METER`, `NO_NAME`, `NO_COMMUNITY`, `AMBIGUOUS`, `DUPLICATE`, `METERS_DIFFER` or `PLATFORM`; `fields` lists
+  `IBAN`, `OWNER`, `BANK_NAME` that change; hint `DIRECT_DEBIT`. `oldText`/`newText` are the IBANs shortened to the
+  first and last four characters; `oldValue`/`newValue` are SHA-256 fingerprints (only `CHANGED` and
+  `UNCHANGED_TARGET`), sent back unchanged as `expectedOld`/`expectedNew`. No answer carries a full IBAN, an owner
+  or a bank name. Skip reason `CHANGED_SINCE_PREVIEW`; error codes as above (6100 for an invalid apply body).

@@ -38,6 +38,7 @@ type Database interface {
 	EnergyRequestRepository
 	MailTemplateRepository
 	BulkChangeRepository
+	BankDataRepository
 }
 
 type MqttRepository interface {

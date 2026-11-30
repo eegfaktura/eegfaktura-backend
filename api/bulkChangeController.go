@@ -32,6 +32,8 @@ func InitBulkChangeRouter(r *mux.Router, db database.Database) *mux.Router {
 	s.HandleFunc("/tariffs", middleware.ProtectSuperuser(h.tariffs())).Methods("GET")
 	s.HandleFunc("/preview", middleware.ProtectSuperuser(h.preview())).Methods("POST")
 	s.HandleFunc("/apply", middleware.ProtectSuperuser(h.apply())).Methods("POST")
+	s.HandleFunc("/bankdata/preview", middleware.ProtectSuperuser(h.bankDataPreview())).Methods("POST")
+	s.HandleFunc("/bankdata/apply", middleware.ProtectSuperuser(h.bankDataApply())).Methods("POST")
 	return r
 }
 
