@@ -1,10 +1,16 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"at.ourproject/vfeeg-backend/api/middleware"
+	"at.ourproject/vfeeg-backend/database"
+	"at.ourproject/vfeeg-backend/model"
 	"github.com/lib/pq"
 	"github.com/sirupsen/logrus"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
@@ -161,4 +167,39 @@ func TestBankData_badApplyRequests(t *testing.T) {
 	assert.Equal(t, 6106, bcCode(t, w.Body))
 	w = bcServe(t, http.MethodGet, "/bulkchange/bankdata/preview", "superuser", bdPlatform, "")
 	assert.Equal(t, http.StatusNotFound, w.Code, "the preview is POST only")
+}
+
+type bankDataFails struct {
+	database.Database
+	err error
+}
+
+func (b bankDataFails) BulkEeg(context.Context, string) (*model.BulkEeg, error) {
+	return &model.BulkEeg{Tenant: bdPlatform}, nil
+}
+
+func (b bankDataFails) BankDataApply(context.Context, *model.BulkEeg, string, *model.BankApplyRequest) (*model.BankApplyResult, error) {
+	return nil, b.err
+}
+
+// R1-8: the errors of this page name neither the bulk change nor rules, tariffs or creditor ids.
+func TestBankData_neutralErrorTexts(t *testing.T) {
+	for _, c := range []struct {
+		err    error
+		status int
+	}{
+		{model.ErrBulkChange(errors.New("pq: connection reset")), http.StatusInternalServerError},
+		{model.ErrBulkOutcomeUnknown(errors.New("pq: commit")), http.StatusInternalServerError},
+		{model.ErrBulkLocked(errors.New("Für diese Gemeinschaft oder Gläubiger-ID läuft gerade eine Massenänderung")), http.StatusConflict},
+		{model.ErrBulkTooLarge(errors.New("Bitte die Regel enger fassen")), http.StatusRequestEntityTooLarge},
+	} {
+		h := &BulkChangeHandler{db: bankDataFails{err: c.err}}
+		req := httptest.NewRequest(http.MethodPost, "/bulkchange/bankdata/apply", strings.NewReader(bcFixture(t, "bankdata.apply.request.json")))
+		w := httptest.NewRecorder()
+		h.bankDataApply()(w, req, &middleware.PlatformClaims{Username: "support-user"}, bdPlatform)
+		require.Equal(t, c.status, w.Code)
+		for _, word := range []string{"Massenänderung", "Regel", "Tarif", "Gläubiger", "pq:"} {
+			assert.NotContains(t, w.Body.String(), word)
+		}
+	}
 }
