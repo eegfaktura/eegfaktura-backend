@@ -31,9 +31,22 @@ func respondBankError(w http.ResponseWriter, r *http.Request, tenant string, err
 		"Ob die Bankdaten übernommen wurden, ist unklar. Bitte die Vorschau neu laden und prüfen.")
 }
 
+// bankPlatformOnly: both routes work on the platform community only; any other tenant is 400.
+func bankPlatformOnly(tenant string) error {
+	if !strings.EqualFold(strings.TrimSpace(tenant), model.BankPlatformTenant) {
+		return model.ErrBulkRule(errors.New("Bankdaten übernehmen gibt es nur für die Plattform-Gemeinschaft " +
+			model.BankPlatformTenant + "."))
+	}
+	return nil
+}
+
 // bankDataPreview takes no body: the plan depends on the community only.
 func (h *BulkChangeHandler) bankDataPreview() middleware.JWTHandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request, _ *middleware.PlatformClaims, tenant string) {
+		if err := bankPlatformOnly(tenant); err != nil {
+			respondBankError(w, r, tenant, err)
+			return
+		}
 		eeg, err := h.db.BulkEeg(r.Context(), tenant)
 		if err != nil {
 			respondBankError(w, r, tenant, err)
@@ -54,6 +67,10 @@ func (h *BulkChangeHandler) bankDataApply() middleware.JWTHandlerFunc {
 		if strings.TrimSpace(claims.Username) == "" {
 			respondBankError(w, r, tenant, model.ErrBulkNoUser(errors.New("Im Anmelde-Token fehlt der Benutzername; "+
 				"die Bankdaten werden nicht übernommen.")))
+			return
+		}
+		if err := bankPlatformOnly(tenant); err != nil {
+			respondBankError(w, r, tenant, err)
 			return
 		}
 		eeg, err := h.db.BulkEeg(r.Context(), tenant)

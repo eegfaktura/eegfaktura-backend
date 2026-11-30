@@ -16,6 +16,10 @@ import (
 // IBAN, owner and bank name never leave the backend in clear text: the preview shows the IBAN shortened, apply
 // compares fingerprints.
 
+// BankPlatformTenant is the only community the page works on: the platform community VFEEG (compared
+// case-insensitively with the header tenant).
+const BankPlatformTenant = "RC000000"
+
 // Classes of a member (UNCHANGED_TARGET as in the bulk change: "schon gleich").
 const (
 	bankClassNoAccount    = "NO_ACCOUNT"

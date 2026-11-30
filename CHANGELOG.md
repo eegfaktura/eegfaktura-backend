@@ -11,7 +11,8 @@ this changelog highlights the changes relevant for overview and operations.
 ### Added
 - **„Bankdaten übernehmen“** (konzept-bankdaten-plattform-gemeinschaft.md): two superuser-only routes in the bulk
   change router, so the admin host reaches them under `/api/bulkchange/…` without an ingress change.
-  `POST /bulkchange/bankdata/preview` (header `tenant` = the platform community, e.g. RC000000; no body) matches every
+  Both routes work on the platform community **RC000000 only** (header `tenant`, case-insensitive; any other tenant is
+  400, code 6100). `POST /bulkchange/bankdata/preview` (no body) matches every
   member to a community by the name of its active metering point (trimmed, case-insensitive; tenant first, then RC
   number; exactly one hit, a community at only one member) and answers one row per member: `CHANGED`,
   `UNCHANGED_TARGET`, `NO_ACCOUNT` (the community has no IBAN, or one failing the mod-97 check: reason

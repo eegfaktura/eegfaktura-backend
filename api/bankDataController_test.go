@@ -19,9 +19,9 @@ import (
 )
 
 // Contract of /bulkchange/bankdata/* with eegfaktura-admin (fixtures testdata/bulkchange/bankdata.*.json):
-// platform community TE000445, communities TE000446–TE000448.
+// platform community RC000000, communities TE000446–TE000448.
 const (
-	bdPlatform = "TE000445"
+	bdPlatform = "RC000000"
 	bdIbanOld  = "AT611904300234573201"
 	bdIbanNew  = "AT483200000012345864"
 )
@@ -49,7 +49,8 @@ func bdSetup(t *testing.T) {
 		{"TE000448", "EEG Acht", bdIbanNew, "Inhaberin Acht", "Bank Acht"},
 	} {
 		bcExec(t, `INSERT INTO base.eeg (tenant, name, "rcNumber", area, gridoperator_code, gridoperator_name, "communityId",
-			street, "streetNumber", city, zip, email, iban, owner, "bankName") VALUES ($1::text, $2, 'RC1'||substr($1::text, 4),
+			street, "streetNumber", city, zip, email, iban, owner, "bankName") VALUES ($1::text, $2, CASE WHEN $1::text = 'RC000000'
+			THEN 'RC000000' ELSE 'RC1'||substr($1::text, 4) END,
 			'LOCAL', 'AT009999', 'Op', 'AT00999900000TC'||$1::text, 'Weg', '1', 'Linz', '4020', 'x@example.org', $3, $4, $5)`,
 			e.tenant, e.name, e.iban, e.owner, e.bank)
 	}
@@ -83,8 +84,9 @@ func TestBankData_authAndTenant(t *testing.T) {
 		{"admin group: apply", "/bulkchange/bankdata/apply", "admin", bdPlatform, http.StatusForbidden},
 		{"no token: apply", "/bulkchange/bankdata/apply", "", bdPlatform, http.StatusForbidden},
 		{"invalid token: apply", "/bulkchange/bankdata/apply", "bad", bdPlatform, http.StatusUnauthorized},
-		{"superuser, unknown community", "/bulkchange/bankdata/preview", "superuser", "TE000499", http.StatusNotFound},
-		{"superuser, unknown community: apply", "/bulkchange/bankdata/apply", "superuser", "TE000499", http.StatusNotFound},
+		{"superuser, other community", "/bulkchange/bankdata/preview", "superuser", "TE000446", http.StatusBadRequest},
+		{"superuser, other community: apply", "/bulkchange/bankdata/apply", "superuser", "TE000446", http.StatusBadRequest},
+		{"superuser, no tenant", "/bulkchange/bankdata/preview", "superuser", "", http.StatusBadRequest},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -202,4 +204,25 @@ func TestBankData_neutralErrorTexts(t *testing.T) {
 			assert.NotContains(t, w.Body.String(), word)
 		}
 	}
+}
+
+// Only the platform community RC000000 (any case) is accepted; another community is 400 with a clear text, and the
+// platform community itself must exist (404 otherwise).
+func TestBankData_platformOnly(t *testing.T) {
+	bdSetup(t)
+	for _, tenant := range []string{"TE000446", "GC101234-012", "RC0000001"} {
+		w := bcServe(t, http.MethodPost, "/bulkchange/bankdata/preview", "superuser", tenant, "")
+		require.Equal(t, http.StatusBadRequest, w.Code, tenant)
+		assert.Equal(t, 6100, bcCode(t, w.Body))
+		assert.Contains(t, w.Body.String(), "nur für die Plattform-Gemeinschaft RC000000")
+		w = bcServe(t, http.MethodPost, "/bulkchange/bankdata/apply", "superuser", tenant, bcFixture(t, "bankdata.apply.request.json"))
+		require.Equal(t, http.StatusBadRequest, w.Code, tenant)
+	}
+	w := bcServe(t, http.MethodPost, "/bulkchange/bankdata/preview", "superuser", "rc000000", "")
+	assert.Equal(t, http.StatusOK, w.Code, "case-insensitive")
+
+	bcExec(t, `DELETE FROM base.participant WHERE tenant = 'RC000000'`)
+	bcExec(t, `DELETE FROM base.eeg WHERE tenant = 'RC000000'`)
+	w = bcServe(t, http.MethodPost, "/bulkchange/bankdata/preview", "superuser", bdPlatform, "")
+	assert.Equal(t, http.StatusNotFound, w.Code, "the platform community is not there")
 }
