@@ -39,18 +39,18 @@ func (ix *bankIndex) lookup(name string) bankMatch {
 	}
 	switch len(hits) {
 	case 0:
-		return bankMatch{reason: BankReasonNoCommunity}
+		return bankMatch{reason: bankReasonNoCommunity}
 	case 1:
 		return bankMatch{community: hits[0]}
 	}
-	return bankMatch{reason: BankReasonAmbiguous}
+	return bankMatch{reason: bankReasonAmbiguous}
 }
 
 // match resolves the names of a member's active metering points: unnamed ones are ignored; the named ones must all
 // give the same result.
 func (ix *bankIndex) match(names []string) bankMatch {
 	if len(names) == 0 {
-		return bankMatch{reason: BankReasonNoMeter}
+		return bankMatch{reason: bankReasonNoMeter}
 	}
 	var got *bankMatch
 	for _, n := range names {
@@ -59,12 +59,12 @@ func (ix *bankIndex) match(names []string) bankMatch {
 		}
 		m := ix.lookup(n)
 		if got != nil && (got.community != m.community || got.reason != m.reason) {
-			return bankMatch{reason: BankReasonMetersDiffer}
+			return bankMatch{reason: bankReasonMetersDiffer}
 		}
 		got = &m
 	}
 	if got == nil {
-		return bankMatch{reason: BankReasonNoName}
+		return bankMatch{reason: bankReasonNoName}
 	}
 	return *got
 }
@@ -83,7 +83,7 @@ func PlanBankData(s *BankSnapshot, keep func(*BankRow) bool) *BankPlan {
 		matches[i] = ix.match(names[m.Id])
 		if c := matches[i].community; c != nil {
 			if strings.EqualFold(c.Tenant, s.Platform) {
-				matches[i] = bankMatch{reason: BankReasonPlatform}
+				matches[i] = bankMatch{reason: bankReasonPlatform}
 				continue
 			}
 			perCommunity[c.Tenant]++
@@ -93,7 +93,7 @@ func PlanBankData(s *BankSnapshot, keep func(*BankRow) bool) *BankPlan {
 	for i, m := range s.Members {
 		match := matches[i]
 		if match.community != nil && perCommunity[match.community.Tenant] > 1 {
-			match = bankMatch{reason: BankReasonDuplicate}
+			match = bankMatch{reason: bankReasonDuplicate}
 		}
 		r := planBankRow(m, names[m.Id], match)
 		if r.Class == BulkClassChanged && keep != nil && !keep(r) {
@@ -104,9 +104,9 @@ func PlanBankData(s *BankSnapshot, keep func(*BankRow) bool) *BankPlan {
 			plan.Counts.Changed++
 		case BulkClassUnchangedTarget:
 			plan.Counts.Unchanged++
-		case BankClassNoAccount:
+		case bankClassNoAccount:
 			plan.Counts.NoAccount++
-		case BankClassNotMatchable:
+		case bankClassNotMatchable:
 			plan.Counts.NotMatchable++
 		}
 		plan.Rows = append(plan.Rows, r)
@@ -122,21 +122,21 @@ func planBankRow(m *BankMember, meterNames []string, match bankMatch) *BankRow {
 		}
 	}
 	r := &BankRow{ParticipantId: m.Id, ParticipantNumber: m.Number.String,
-		Name:      strings.TrimSpace(strings.TrimSpace(m.Firstname) + " " + strings.TrimSpace(m.Lastname)),
-		MeterName: strings.Join(shown, ", "), OldText: MaskIban(m.Iban.String), Fields: []string{}, Hints: []string{},
+		Name:      memberName(m.Firstname, m.Lastname),
+		MeterName: strings.Join(shown, ", "), OldText: maskIban(m.Iban.String), Fields: []string{}, Hints: []string{},
 		BankId: m.BankId.String}
 	c := match.community
 	if c == nil {
-		r.Class, r.Reason = BankClassNotMatchable, match.reason
+		r.Class, r.Reason = bankClassNotMatchable, match.reason
 		return r
 	}
 	r.Community = &BulkCommunity{Tenant: c.Tenant, Name: c.Name, RcNumber: c.RcNumber}
 	r.NewIban = compactIban(c.Iban.String)
 	if r.NewIban == "" || !validIban(r.NewIban) {
 		// the community has no (valid) IBAN: nothing changes, owner and bank name neither
-		r.Class = BankClassNoAccount
+		r.Class = bankClassNoAccount
 		if r.NewIban != "" {
-			r.Reason = BankReasonInvalidIban
+			r.Reason = bankReasonInvalidIban
 		}
 		r.NewIban = ""
 		return r
@@ -150,18 +150,18 @@ func planBankRow(m *BankMember, meterNames []string, match bankMatch) *BankRow {
 	if b := strings.TrimSpace(c.BankName.String); b != "" {
 		r.NewBankName = null.StringFrom(b)
 	}
-	r.NewText = MaskIban(r.NewIban)
+	r.NewText = maskIban(r.NewIban)
 	if compactIban(m.Iban.String) != r.NewIban {
-		r.Fields = append(r.Fields, BankFieldIban)
-		if debit := strings.ToUpper(strings.TrimSpace(m.DebitType.String)); debit == "CORE" || debit == "B2B" {
-			r.Hints = append(r.Hints, BankHintDirectDebit)
+		r.Fields = append(r.Fields, bankFieldIban)
+		if isDirectDebit(m.DebitType) {
+			r.Hints = append(r.Hints, bankHintDirectDebit)
 		}
 	}
 	if strings.TrimSpace(m.Owner.String) != r.NewOwner.String {
-		r.Fields = append(r.Fields, BankFieldOwner)
+		r.Fields = append(r.Fields, bankFieldOwner)
 	}
 	if strings.TrimSpace(m.BankName.String) != r.NewBankName.String {
-		r.Fields = append(r.Fields, BankFieldBankName)
+		r.Fields = append(r.Fields, bankFieldBankName)
 	}
 	r.OldValue = oldFingerprint(m)
 	r.NewValue = fingerprint("new", c.Tenant, r.NewIban, r.NewOwner.String, r.NewBankName.String)

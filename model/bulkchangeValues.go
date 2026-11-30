@@ -150,7 +150,7 @@ func (r *BulkRule) SameValue(a, b *string) bool {
 // row classifies one hit (Fachliche Logik 5, 7).
 func (e *bulkEvaluator) row(m *BulkMember, mt *BulkMeter) *BulkRow {
 	old := e.stored(m, mt)
-	r := &BulkRow{ParticipantId: m.Id, ParticipantNumber: m.Number.String, Name: memberName(m), BankId: m.BankId.String,
+	r := &BulkRow{ParticipantId: m.Id, ParticipantNumber: m.Number.String, Name: memberName(m.Firstname, m.Lastname), BankId: m.BankId.String,
 		member: m, meter: mt, OldValue: old.Ptr(), OldText: e.text(old)}
 	if mt != nil {
 		r.MeteringPointId = mt.MeteringPointId

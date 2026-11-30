@@ -3,11 +3,9 @@ package model
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"strings"
 	"unicode"
 
-	"github.com/pborman/uuid"
 	"gopkg.in/guregu/null.v4"
 )
 
@@ -19,31 +17,31 @@ import (
 
 // Classes of a member (UNCHANGED_TARGET as in the bulk change: "schon gleich").
 const (
-	BankClassNoAccount    = "NO_ACCOUNT"
-	BankClassNotMatchable = "NOT_MATCHABLE"
+	bankClassNoAccount    = "NO_ACCOUNT"
+	bankClassNotMatchable = "NOT_MATCHABLE"
 )
 
 // Reasons of NOT_MATCHABLE.
 const (
-	BankReasonNoMeter      = "NO_METER"      // no active metering point
-	BankReasonNoName       = "NO_NAME"       // the active metering points have no name
-	BankReasonNoCommunity  = "NO_COMMUNITY"  // no community with this tenant or RC number
-	BankReasonAmbiguous    = "AMBIGUOUS"     // no tenant, but several communities with this RC number
-	BankReasonDuplicate    = "DUPLICATE"     // the community is matched by another member too
-	BankReasonMetersDiffer = "METERS_DIFFER" // the active metering points name different communities
-	BankReasonPlatform     = "PLATFORM"      // the platform community itself
-	// BankReasonInvalidIban: NO_ACCOUNT, the IBAN of the community fails the check (never copied)
-	BankReasonInvalidIban = "INVALID_IBAN"
+	bankReasonNoMeter      = "NO_METER"      // no active metering point
+	bankReasonNoName       = "NO_NAME"       // the active metering points have no name
+	bankReasonNoCommunity  = "NO_COMMUNITY"  // no community with this tenant or RC number
+	bankReasonAmbiguous    = "AMBIGUOUS"     // no tenant, but several communities with this RC number
+	bankReasonDuplicate    = "DUPLICATE"     // the community is matched by another member too
+	bankReasonMetersDiffer = "METERS_DIFFER" // the active metering points name different communities
+	bankReasonPlatform     = "PLATFORM"      // the platform community itself
+	// bankReasonInvalidIban: NO_ACCOUNT, the IBAN of the community fails the check (never copied)
+	bankReasonInvalidIban = "INVALID_IBAN"
 )
 
-// BankHintDirectDebit: the member pays by direct debit (CORE/B2B) and its IBAN changes (a mandate change).
-const BankHintDirectDebit = "DIRECT_DEBIT"
+// bankHintDirectDebit: the member pays by direct debit (CORE/B2B) and its IBAN changes (a mandate change).
+const bankHintDirectDebit = "DIRECT_DEBIT"
 
 // Fields of the bank data that change.
 const (
-	BankFieldIban     = "IBAN"
-	BankFieldOwner    = "OWNER"
-	BankFieldBankName = "BANK_NAME"
+	bankFieldIban     = "IBAN"
+	bankFieldOwner    = "OWNER"
+	bankFieldBankName = "BANK_NAME"
 )
 
 // BankMember is a member of the platform community with its bank account row (BankId invalid: no row).
@@ -146,22 +144,21 @@ type BankApplyResult struct {
 // given, no row twice (ErrBulkDuplicateItem). Whether the ids belong to the community is checked in the database.
 func (r *BankApplyRequest) ValidateItems() error {
 	if len(r.Items) == 0 {
-		return ErrBulkRule(errors.New("Anfrage ungültig: keine Zeilen zum Übernehmen"))
+		return errBulkRule("keine Zeilen zum Übernehmen")
 	}
 	seen := make(map[string]bool, len(r.Items))
 	for _, it := range r.Items {
 		if it == nil || it.ExpectedOld == "" || it.ExpectedNew == "" {
-			return ErrBulkRule(errors.New("Anfrage ungültig: Zeile ohne Prüfwerte"))
+			return errBulkRule("Zeile ohne Prüfwerte")
 		}
-		id := uuid.Parse(it.ParticipantId)
-		if id == nil {
-			return ErrBulkRule(errors.New("Anfrage ungültig: participantId ungültig"))
+		id, err := normParticipantId(it.ParticipantId)
+		if err != nil {
+			return err
 		}
-		it.ParticipantId = id.String()
-		if seen[it.ParticipantId] {
-			return ErrBulkDuplicateItem(errors.New("Eine Zeile ist doppelt in der Anfrage."))
+		it.ParticipantId = id
+		if err := markSeen(seen, id); err != nil {
+			return err
 		}
-		seen[it.ParticipantId] = true
 	}
 	return nil
 }
@@ -201,8 +198,8 @@ func validIban(s string) bool {
 	return rem == 1
 }
 
-// MaskIban shortens an IBAN to its first and last four characters ("" stays "").
-func MaskIban(iban string) string {
+// maskIban shortens an IBAN to its first and last four characters ("" stays "").
+func maskIban(iban string) string {
 	s := []rune(compactIban(iban))
 	if len(s) == 0 {
 		return ""

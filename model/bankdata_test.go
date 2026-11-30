@@ -77,12 +77,12 @@ func TestPlanBankData_matching(t *testing.T) {
 	want := map[string]struct{ tenant, reason string }{
 		"1": {tenant: "RC101294"},
 		"2": {tenant: "GC101234-012"},
-		"3": {reason: BankReasonAmbiguous},
+		"3": {reason: bankReasonAmbiguous},
 		"4": {tenant: "TE000777"},
-		"5": {reason: BankReasonNoCommunity},
-		"6": {reason: BankReasonNoName},
-		"7": {reason: BankReasonNoMeter},
-		"8": {reason: BankReasonPlatform},
+		"5": {reason: bankReasonNoCommunity},
+		"6": {reason: bankReasonNoName},
+		"7": {reason: bankReasonNoMeter},
+		"8": {reason: bankReasonPlatform},
 		"9": {tenant: "GC101234-013"},
 	}
 	for nr, w := range want {
@@ -93,7 +93,7 @@ func TestPlanBankData_matching(t *testing.T) {
 			assert.Equal(t, BulkClassChanged, r.Class, nr)
 		} else {
 			assert.Nil(t, r.Community, nr)
-			assert.Equal(t, BankClassNotMatchable, r.Class, nr)
+			assert.Equal(t, bankClassNotMatchable, r.Class, nr)
 			assert.Equal(t, w.reason, r.Reason, nr)
 		}
 	}
@@ -108,15 +108,15 @@ func TestPlanBankData_duplicatesAndDifferentMeters(t *testing.T) {
 		bkMeter("3", "RC100002"), bkMeter("3", "RC100003"),
 		bkMeter("4", "RC100002"), bkMeter("4", " RC100002")}
 	p := PlanBankData(bkSnap([]*BankMember{bkMember("1"), bkMember("2"), bkMember("3"), bkMember("4")}, meters, communities...), nil)
-	assert.Equal(t, BankReasonDuplicate, bkRow(t, p, "1").Reason)
-	assert.Equal(t, BankReasonDuplicate, bkRow(t, p, "2").Reason)
-	assert.Equal(t, BankReasonMetersDiffer, bkRow(t, p, "3").Reason)
+	assert.Equal(t, bankReasonDuplicate, bkRow(t, p, "1").Reason)
+	assert.Equal(t, bankReasonDuplicate, bkRow(t, p, "2").Reason)
+	assert.Equal(t, bankReasonMetersDiffer, bkRow(t, p, "3").Reason)
 	assert.Equal(t, "RC100002", bkRow(t, p, "4").Community.Tenant, "two metering points with the same community")
 
 	// two tenants that differ only in case: ambiguous, not the last one
 	twins := []*BankCommunity{bkCommunity("TE000501", "RC100501", bkIbanA), bkCommunity("te000501", "RC100502", bkIbanA)}
 	twinPlan := PlanBankData(bkSnap([]*BankMember{bkMember("5")}, []*BankMeter{bkMeter("5", "TE000501")}, twins...), nil)
-	assert.Equal(t, BankReasonAmbiguous, twinPlan.Rows[0].Reason)
+	assert.Equal(t, bankReasonAmbiguous, twinPlan.Rows[0].Reason)
 	assert.Equal(t, "RC100002, RC100002", bkRow(t, p, "4").MeterName)
 }
 
@@ -144,7 +144,7 @@ func TestPlanBankData_values(t *testing.T) {
 	assert.Equal(t, bkIbanA, r.NewIban, "stored without blanks")
 	assert.Equal(t, null.StringFrom("Inhaber RC100001"), r.NewOwner)
 	assert.Equal(t, null.StringFrom("Bank RC100001"), r.NewBankName)
-	assert.Equal(t, []string{BankFieldIban, BankFieldOwner, BankFieldBankName}, r.Fields)
+	assert.Equal(t, []string{bankFieldIban, bankFieldOwner, bankFieldBankName}, r.Fields)
 	assert.Equal(t, "AT48 … 5864", r.OldText)
 	assert.Equal(t, "AT61 … 3201", r.NewText)
 	assert.Empty(t, r.Hints, "no direct debit")
@@ -152,10 +152,10 @@ func TestPlanBankData_values(t *testing.T) {
 	r = bkRow(t, p, "2")
 	assert.Equal(t, null.StringFrom("Alt"), r.NewOwner, "an empty owner of the community does not overwrite")
 	assert.Equal(t, null.StringFrom("Altbank"), r.NewBankName, "nor an empty bank name")
-	assert.Equal(t, []string{BankFieldIban}, r.Fields)
+	assert.Equal(t, []string{bankFieldIban}, r.Fields)
 
 	r = bkRow(t, p, "3")
-	assert.Equal(t, BankClassNoAccount, r.Class)
+	assert.Equal(t, bankClassNoAccount, r.Class)
 	assert.Empty(t, r.OldValue+r.NewValue+r.NewText, "nothing to apply")
 
 	assert.Equal(t, BulkClassUnchangedTarget, bkRow(t, p, "4").Class, "IBAN compared without blanks")
@@ -187,9 +187,9 @@ func TestPlanBankData_directDebitHint(t *testing.T) {
 	m3.Iban = null.StringFrom(bkIbanA)
 	p := PlanBankData(bkSnap([]*BankMember{m1, m2, m3},
 		[]*BankMeter{bkMeter("1", "RC100001"), bkMeter("2", "RC100002"), bkMeter("3", "RC100003")}, c1, c2, c3), nil)
-	assert.Equal(t, []string{BankHintDirectDebit}, bkRow(t, p, "1").Hints)
+	assert.Equal(t, []string{bankHintDirectDebit}, bkRow(t, p, "1").Hints)
 	assert.Empty(t, bkRow(t, p, "2").Hints, "same IBAN, other owner")
-	assert.Equal(t, []string{BankFieldOwner, BankFieldBankName}, bkRow(t, p, "2").Fields)
+	assert.Equal(t, []string{bankFieldOwner, bankFieldBankName}, bkRow(t, p, "2").Fields)
 	assert.Empty(t, bkRow(t, p, "3").Hints)
 }
 
@@ -232,8 +232,8 @@ func TestPlanBankData_ibanCaseAndCheck(t *testing.T) {
 		[]*BankMeter{bkMeter("1", "RC100001"), bkMeter("2", "RC100002"), bkMeter("3", "RC100003")}, lower, invalid, same), nil)
 	assert.Equal(t, bkIbanA, bkRow(t, p, "1").NewIban)
 	r := bkRow(t, p, "2")
-	assert.Equal(t, BankClassNoAccount, r.Class)
-	assert.Equal(t, BankReasonInvalidIban, r.Reason)
+	assert.Equal(t, bankClassNoAccount, r.Class)
+	assert.Equal(t, bankReasonInvalidIban, r.Reason)
 	assert.Empty(t, r.NewIban+r.NewText+r.NewValue, "never copied")
 	assert.Equal(t, BulkClassUnchangedTarget, bkRow(t, p, "3").Class, "case does not count")
 }
@@ -264,10 +264,10 @@ func TestValidIban(t *testing.T) {
 }
 
 func TestMaskIban(t *testing.T) {
-	assert.Equal(t, "AT61 … 3201", MaskIban("AT61 1904 3002 3457 3201"))
-	assert.Equal(t, "", MaskIban("  "))
-	assert.Equal(t, "…", MaskIban("AT611904"))
-	assert.False(t, strings.Contains(MaskIban(bkIbanA), "19043002"))
+	assert.Equal(t, "AT61 … 3201", maskIban("AT61 1904 3002 3457 3201"))
+	assert.Equal(t, "", maskIban("  "))
+	assert.Equal(t, "…", maskIban("AT611904"))
+	assert.False(t, strings.Contains(maskIban(bkIbanA), "19043002"))
 }
 
 func TestBankApplyRequestValidateItems(t *testing.T) {
