@@ -122,7 +122,7 @@ func TestBankData_previewAndApply(t *testing.T) {
 	b = bdBank(f, "04")
 	assert.Equal(t, "AT611904300234573201", *b["iban"], "a new bank account row")
 	assert.Nil(t, b["date"], "no mandate date from the column default")
-	assert.Nil(t, b["debit"])
+	assert.Equal(t, "NONE", *b["debit"], "no direct debit, whatever the column default")
 
 	for _, n := range []string{"05", "06"} {
 		assert.Equal(t, "AT611904300234573201", *bdBank(f, n)["iban"])

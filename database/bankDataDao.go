@@ -161,8 +161,10 @@ func bankResult(plan *model.BankPlan, req *model.BankApplyRequest) *model.BankAp
 }
 
 // writeBankRows writes IBAN, owner and bank name: an UPDATE of the existing bank account rows, a new row for a
-// member without one (mandate_date NULL: the column default would set the mandate date to today), and "last
-// modified" of the members from the token's user. Direct debit type and mandate are never written.
+// member without one, and "last modified" of the members from the token's user. Direct debit type and mandate of
+// an existing row are never written. A new row gets mandate_date NULL (the column default would set the mandate
+// date to today) and sepa_direct_debit 'NONE' explicitly: a member created without a choice gets 'NONE' in prod
+// through the column default there, which the migrations lack (drift), so the value must not depend on it.
 func writeBankRows(ctx context.Context, tx *sqlx.Tx, tenant, user string, rows []*model.BankRow) error {
 	if len(rows) == 0 {
 		return nil
@@ -202,8 +204,8 @@ func writeBankRows(ctx context.Context, tx *sqlx.Tx, tenant, user string, rows [
 		pq.Array(bankIds), pq.Array(ibans), pq.Array(owners), pq.Array(banks), tenant); err != nil {
 		return err
 	}
-	return exec(len(newIds), `INSERT INTO base.bankaccount (participant_id, iban, owner, "bankName", mandate_date)
-		SELECT u.pid, u.iban, u.owner, u.bank, NULL
+	return exec(len(newIds), `INSERT INTO base.bankaccount (participant_id, iban, owner, "bankName", mandate_date,
+		sepa_direct_debit) SELECT u.pid, u.iban, u.owner, u.bank, NULL, 'NONE'
 		FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[]) AS u(pid, iban, owner, bank)`,
 		pq.Array(newIds), pq.Array(newIbans), pq.Array(newOwners), pq.Array(newBanks))
 }
