@@ -36,23 +36,19 @@ const (
 	bankMetersSQL = `SELECT participant_id::text AS participant_id, "equipmentName" AS name
 		FROM base.meteringpoint WHERE tenant = $1 AND flag = $2 AND status <> 'INACTIVE'
 		ORDER BY participant_id, metering_point_id`
-	bankCommunitiesSQL = `SELECT tenant, name, "rcNumber", iban, owner, "bankName" AS bank_name FROM base.eeg ORDER BY tenant`
+	bankCommunitiesSQL = `SELECT tenant, name, "rcNumber", iban, owner, "bankName" AS bank_name FROM base.eeg`
 )
 
 func loadBankSnapshot(ctx context.Context, q sqlx.QueryerContext, tenant string) (*model.BankSnapshot, error) {
 	s := &model.BankSnapshot{Platform: tenant}
-	for _, read := range []struct {
-		dst  interface{}
-		sql  string
-		args []interface{}
-	}{
-		{&s.Members, bankMembersSQL, []interface{}{tenant}},
-		{&s.Meters, bankMetersSQL, []interface{}{tenant, model.F_ASSIGNED}},
-		{&s.Communities, bankCommunitiesSQL, nil},
-	} {
-		if err := sqlx.SelectContext(ctx, q, read.dst, read.sql, read.args...); err != nil {
-			return nil, model.ErrBulkChange(err)
-		}
+	if err := sqlx.SelectContext(ctx, q, &s.Members, bankMembersSQL, tenant); err != nil {
+		return nil, model.ErrBulkChange(err)
+	}
+	if err := sqlx.SelectContext(ctx, q, &s.Meters, bankMetersSQL, tenant, model.F_ASSIGNED); err != nil {
+		return nil, model.ErrBulkChange(err)
+	}
+	if err := sqlx.SelectContext(ctx, q, &s.Communities, bankCommunitiesSQL); err != nil {
+		return nil, model.ErrBulkChange(err)
 	}
 	return s, nil
 }
@@ -119,24 +115,19 @@ func (db *sqlDatabase) BankDataApply(ctx context.Context, eeg *model.BulkEeg, us
 	return result, nil
 }
 
-// lockBankRows locks the requested members in id order and then their bank account rows; a member that is not (or
-// no longer) in the community rejects the whole request (ErrBulkStalePreview).
+// lockBankRows locks the requested members and their bank account rows; a member that is not (or no longer) in
+// the community rejects the whole request (ErrBulkStalePreview).
 func lockBankRows(ctx context.Context, tx *sqlx.Tx, tenant string, req *model.BankApplyRequest) error {
 	ids := make([]string, len(req.Items))
 	for i, it := range req.Items {
 		ids[i] = it.ParticipantId
 	}
-	var locked []string
-	if err := tx.SelectContext(ctx, &locked, `SELECT id::text FROM base.participant WHERE tenant = $1 AND id = ANY($2::uuid[])
-		ORDER BY id FOR UPDATE`, tenant, pq.Array(ids)); err != nil {
-		return model.ErrBulkChange(err)
+	n, err := lockMembers(ctx, tx, tenant, ids, true)
+	if err != nil {
+		return err
 	}
-	if len(locked) != len(ids) {
+	if n != len(ids) {
 		return model.ErrBulkStalePreview(errors.New("Die Vorschau ist veraltet: bitte neu berechnen."))
-	}
-	if _, err := tx.ExecContext(ctx, `SELECT b.id FROM base.bankaccount b JOIN base.participant p ON p.id = b.participant_id
-		WHERE p.tenant = $1 AND p.id = ANY($2::uuid[]) ORDER BY b.id FOR UPDATE OF b`, tenant, pq.Array(ids)); err != nil {
-		return model.ErrBulkChange(err)
 	}
 	return nil
 }
@@ -185,14 +176,7 @@ func writeBankRows(ctx context.Context, tx *sqlx.Tx, tenant, user string, rows [
 		if want == 0 {
 			return nil
 		}
-		res, err := tx.ExecContext(ctx, q, args...)
-		if err != nil {
-			return model.ErrBulkChange(err)
-		}
-		if n, err := res.RowsAffected(); err != nil || n != int64(want) {
-			return model.ErrBulkChange(fmt.Errorf("bank data wrote %d of %d rows (%v)", n, want, err))
-		}
-		return nil
+		return execExpect(ctx, tx, want, q, args...)
 	}
 	if err := exec(len(ids), `UPDATE base.participant SET "lastModifiedBy" = $2, "lastModifiedDate" = $3
 		WHERE tenant = $4 AND id = ANY($1::uuid[])`, pq.Array(ids), user, civil.Today(), tenant); err != nil {
