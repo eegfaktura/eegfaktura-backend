@@ -32,6 +32,8 @@ const (
 	BankReasonDuplicate    = "DUPLICATE"     // the community is matched by another member too
 	BankReasonMetersDiffer = "METERS_DIFFER" // the active metering points name different communities
 	BankReasonPlatform     = "PLATFORM"      // the platform community itself
+	// BankReasonInvalidIban: NO_ACCOUNT, the IBAN of the community fails the check (never copied)
+	BankReasonInvalidIban = "INVALID_IBAN"
 )
 
 // BankHintDirectDebit: the member pays by direct debit (CORE/B2B) and its IBAN changes (a mandate change).
@@ -167,14 +169,36 @@ func (r *BankApplyRequest) ValidateItems() error {
 // bankKey normalises a metering point name, tenant or RC number for the matching: trimmed, case-insensitive.
 func bankKey(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
-// compactIban is the IBAN without any blanks, as compared and stored.
+// compactIban is the IBAN without any blanks and upper-cased, as compared and stored.
 func compactIban(s string) string {
-	return strings.Map(func(r rune) rune {
+	return strings.ToUpper(strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {
 			return -1
 		}
 		return r
-	}, s)
+	}, s))
+}
+
+// validIban checks a compact IBAN: two letters, two check digits, then letters or digits, 15–34 characters in all,
+// and the ISO 13616 check (mod 97).
+func validIban(s string) bool {
+	isDigit := func(c byte) bool { return c >= '0' && c <= '9' }
+	isUpper := func(c byte) bool { return c >= 'A' && c <= 'Z' }
+	if len(s) < 15 || len(s) > 34 || !isUpper(s[0]) || !isUpper(s[1]) || !isDigit(s[2]) || !isDigit(s[3]) {
+		return false
+	}
+	rem := 0
+	for _, c := range []byte(s[4:] + s[:4]) {
+		switch {
+		case isDigit(c):
+			rem = (rem*10 + int(c-'0')) % 97
+		case isUpper(c):
+			rem = (rem*100 + int(c-'A') + 10) % 97
+		default:
+			return false
+		}
+	}
+	return rem == 1
 }
 
 // MaskIban shortens an IBAN to its first and last four characters ("" stays "").

@@ -131,9 +131,13 @@ func planBankRow(m *BankMember, meterNames []string, match bankMatch) *BankRow {
 	}
 	r.Community = &BulkCommunity{Tenant: c.Tenant, Name: c.Name, RcNumber: c.RcNumber}
 	r.NewIban = compactIban(c.Iban.String)
-	if r.NewIban == "" {
-		// the community has no IBAN: nothing changes, owner and bank name neither
+	if r.NewIban == "" || !validIban(r.NewIban) {
+		// the community has no (valid) IBAN: nothing changes, owner and bank name neither
 		r.Class = BankClassNoAccount
+		if r.NewIban != "" {
+			r.Reason = BankReasonInvalidIban
+		}
+		r.NewIban = ""
 		return r
 	}
 	// an empty owner or bank name of the community does not overwrite the member's

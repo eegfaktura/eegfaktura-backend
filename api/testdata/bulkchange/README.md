@@ -48,7 +48,8 @@ Notes for the reader of the contract:
 
 - `bankdata/*` (konzept-bankdaten-plattform-gemeinschaft.md; scenario in `api/bankDataController_test.go`, platform
   community `TE000445`): classes `CHANGED`, `UNCHANGED_TARGET`, `NO_ACCOUNT`, `NOT_MATCHABLE` with `reason`
-  `NO_METER`, `NO_NAME`, `NO_COMMUNITY`, `AMBIGUOUS`, `DUPLICATE`, `METERS_DIFFER` or `PLATFORM`; `fields` lists
+  `NO_METER`, `NO_NAME`, `NO_COMMUNITY`, `AMBIGUOUS`, `DUPLICATE`, `METERS_DIFFER` or `PLATFORM`
+  (`NO_ACCOUNT` with `reason` `INVALID_IBAN`: the community's IBAN fails the check and is never copied); `fields` lists
   `IBAN`, `OWNER`, `BANK_NAME` that change; hint `DIRECT_DEBIT`. `oldText`/`newText` are the IBANs shortened to the
   first and last four characters; `oldValue`/`newValue` are SHA-256 fingerprints (only `CHANGED` and
   `UNCHANGED_TARGET`), sent back unchanged as `expectedOld`/`expectedNew`. No answer carries a full IBAN, an owner

@@ -200,7 +200,7 @@ func TestPlanBankData_fingerprintsAndKeep(t *testing.T) {
 		"member iban":      func(m *BankMember, _ *BankCommunity) { m.Iban = null.StringFrom("AT00") },
 		"community owner":  func(_ *BankMember, c *BankCommunity) { c.Owner = null.StringFrom("Neu") },
 		"community bank":   func(_ *BankMember, c *BankCommunity) { c.BankName = null.StringFrom("Neu") },
-		"community iban":   func(_ *BankMember, c *BankCommunity) { c.Iban = null.StringFrom(bkIbanB + "1") },
+		"community iban":   func(_ *BankMember, c *BankCommunity) { c.Iban = null.StringFrom("DE89370400440532013000") },
 		"bank row created": func(m *BankMember, _ *BankCommunity) { m.BankId = null.String{} },
 	} {
 		m, cc := bkMember("1"), *c
@@ -213,6 +213,33 @@ func TestPlanBankData_fingerprintsAndKeep(t *testing.T) {
 	skipped := plan(bkMember("1"), c, func(*BankRow) bool { return false })
 	assert.Equal(t, BulkClassSkipped, skipped.Rows[0].Class)
 	assert.Equal(t, BankCounts{}, skipped.Counts, "a skipped row is not counted")
+}
+
+// The IBAN is compared and stored upper-cased; a community IBAN failing the check is never copied.
+func TestPlanBankData_ibanCaseAndCheck(t *testing.T) {
+	lower := bkCommunity("RC100001", "RC100001", "at61 1904 3002 3457 3201")
+	invalid := bkCommunity("RC100002", "RC100002", "AT611904300234573202")
+	same := bkCommunity("RC100003", "RC100003", bkIbanB)
+	m3 := bkMember("3")
+	m3.Iban, m3.Owner, m3.BankName = null.StringFrom("at48 3200 0000 1234 5864"), same.Owner, same.BankName
+	p := PlanBankData(bkSnap([]*BankMember{bkMember("1"), bkMember("2"), m3},
+		[]*BankMeter{bkMeter("1", "RC100001"), bkMeter("2", "RC100002"), bkMeter("3", "RC100003")}, lower, invalid, same), nil)
+	assert.Equal(t, bkIbanA, bkRow(t, p, "1").NewIban)
+	r := bkRow(t, p, "2")
+	assert.Equal(t, BankClassNoAccount, r.Class)
+	assert.Equal(t, BankReasonInvalidIban, r.Reason)
+	assert.Empty(t, r.NewIban+r.NewText+r.NewValue, "never copied")
+	assert.Equal(t, BulkClassUnchangedTarget, bkRow(t, p, "3").Class, "case does not count")
+}
+
+func TestValidIban(t *testing.T) {
+	for _, ok := range []string{bkIbanA, bkIbanB, "DE89370400440532013000", "GB82WEST12345698765432"} {
+		assert.True(t, validIban(ok), ok)
+	}
+	for _, bad := range []string{"", "AT611904300234573202", "AT61190430023457320", "1T611904300234573201", "ATX11904300234573201",
+		"AT61190430023457320!", "at611904300234573201"} {
+		assert.False(t, validIban(bad), bad)
+	}
 }
 
 func TestMaskIban(t *testing.T) {
