@@ -212,6 +212,6 @@ func PlanBulkChange(rule *BulkRule, s *BulkSnapshot, today string, keep func(*Bu
 	return plan
 }
 
-func memberName(m *BulkMember) string {
-	return strings.TrimSpace(strings.TrimSpace(m.Firstname) + " " + strings.TrimSpace(m.Lastname))
+func memberName(firstname, lastname string) string {
+	return strings.TrimSpace(strings.TrimSpace(firstname) + " " + strings.TrimSpace(lastname))
 }

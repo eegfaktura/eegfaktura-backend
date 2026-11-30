@@ -167,27 +167,37 @@ func lockBulkRows(ctx context.Context, tx *sqlx.Tx, tenant string, req *model.Bu
 	for i, it := range req.Items {
 		pids[i], mids[i] = it.ParticipantId, it.MeteringPointId
 	}
-	type stmt struct {
-		q    string
-		args []interface{}
-	}
-	stmts := []stmt{{`SELECT id FROM base.participant WHERE tenant = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE`,
-		[]interface{}{tenant, pq.Array(pids)}}}
 	switch req.Rule.Field {
 	case model.BulkMeterTariff:
-		stmts = []stmt{{`SELECT 1 FROM base.meteringpoint WHERE tenant = $1 AND flag = 1
+		if _, err := tx.ExecContext(ctx, `SELECT 1 FROM base.meteringpoint WHERE tenant = $1 AND flag = 1
 			AND (participant_id, metering_point_id) IN (SELECT * FROM unnest($2::uuid[], $3::text[]))
-			ORDER BY participant_id, metering_point_id FOR UPDATE`, []interface{}{tenant, pq.Array(pids), pq.Array(mids)}}}
-	case model.BulkDebitType, model.BulkMandateReference, model.BulkMandateDate:
-		stmts = append(stmts, stmt{`SELECT b.id FROM base.bankaccount b JOIN base.participant p ON p.id = b.participant_id
-			WHERE p.tenant = $1 AND p.id = ANY($2::uuid[]) ORDER BY b.id FOR UPDATE OF b`, []interface{}{tenant, pq.Array(pids)}})
-	}
-	for _, st := range stmts {
-		if _, err := tx.ExecContext(ctx, st.q, st.args...); err != nil {
+			ORDER BY participant_id, metering_point_id FOR UPDATE`, tenant, pq.Array(pids), pq.Array(mids)); err != nil {
 			return model.ErrBulkChange(err)
 		}
+		return nil
+	case model.BulkDebitType, model.BulkMandateReference, model.BulkMandateDate:
+		_, err := lockMembers(ctx, tx, tenant, pids, true)
+		return err
 	}
-	return nil
+	_, err := lockMembers(ctx, tx, tenant, pids, false)
+	return err
+}
+
+// lockMembers locks the members of the community among ids in id order and, withBank, then their bank account rows
+// by id; it returns how many members it locked (ids outside the community are not locked).
+func lockMembers(ctx context.Context, tx *sqlx.Tx, tenant string, ids []string, withBank bool) (int, error) {
+	var locked []string
+	if err := tx.SelectContext(ctx, &locked, `SELECT id::text FROM base.participant WHERE tenant = $1
+		AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE`, tenant, pq.Array(ids)); err != nil {
+		return 0, model.ErrBulkChange(err)
+	}
+	if withBank {
+		if _, err := tx.ExecContext(ctx, `SELECT b.id FROM base.bankaccount b JOIN base.participant p ON p.id = b.participant_id
+			WHERE p.tenant = $1 AND p.id = ANY($2::uuid[]) ORDER BY b.id FOR UPDATE OF b`, tenant, pq.Array(ids)); err != nil {
+			return 0, model.ErrBulkChange(err)
+		}
+	}
+	return len(locked), nil
 }
 
 // Fixed statements per field: no column name comes from the request.
@@ -206,6 +216,19 @@ var bulkBankStmt = map[model.BulkField]string{
 		AND b.participant_id IN (SELECT id FROM base.participant WHERE tenant = $4)`,
 }
 
+// execExpect runs a write and compares the count of affected rows with want; any difference is ErrBulkChange (the
+// transaction is rolled back).
+func execExpect(ctx context.Context, tx *sqlx.Tx, want int, q string, args ...interface{}) error {
+	res, err := tx.ExecContext(ctx, q, args...)
+	if err != nil {
+		return model.ErrBulkChange(err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != int64(want) {
+		return model.ErrBulkChange(fmt.Errorf("wrote %d of %d rows (%v)", n, want, err))
+	}
+	return nil
+}
+
 // writeBulkRows writes the changing hits: members before bank accounts (as updateParticipant), "last modified"
 // from the token's user; metering points with modifiedBy/modifiedAt.
 func writeBulkRows(ctx context.Context, tx *sqlx.Tx, tenant, user string, field model.BulkField, rows []*model.BulkRow) error {
@@ -221,16 +244,7 @@ func writeBulkRows(ctx context.Context, tx *sqlx.Tx, tenant, user string, field 
 		ids[i], mids[i], bankIds[i] = r.ParticipantId, r.MeteringPointId, r.BankId
 		olds[i], news[i] = null.StringFromPtr(r.OldValue), null.StringFromPtr(r.NewValue)
 	}
-	exec := func(q string, args ...interface{}) error {
-		res, err := tx.ExecContext(ctx, q, args...)
-		if err != nil {
-			return model.ErrBulkChange(err)
-		}
-		if n, err := res.RowsAffected(); err != nil || n != int64(len(rows)) {
-			return model.ErrBulkChange(fmt.Errorf("bulk change wrote %d of %d rows (%v)", n, len(rows), err))
-		}
-		return nil
-	}
+	exec := func(q string, args ...interface{}) error { return execExpect(ctx, tx, len(rows), q, args...) }
 	switch field {
 	case model.BulkMeterTariff:
 		return exec(`UPDATE base.meteringpoint m SET tariff_id = u.new::uuid, "modifiedBy" = $5, "modifiedAt" = $6
