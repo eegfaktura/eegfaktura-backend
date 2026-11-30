@@ -8,6 +8,14 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Contract
+- **`base.billing_masterdata` gets the column `eeg_legal`** (text, last column; = `base.eeg.legal`: `verein`,
+  `genossenschaft`, `gesellschaft` or `keine`), migration `20261130090000_billing_masterdata_eeg_legal`
+  (platform#263). Readers: eegfaktura-billing, which uses it from its next version for the label of the register
+  number on the invoice (ZVR-Zahl, Firmenbuchnummer, Registernummer); eegfaktura-v3, which reads the view (one more
+  column at the end). An older billing reads the view with `m.*` and ignores the column: **deploy backend before
+  billing.** No data change.
+
 ## [1.24.0] – 2026-11-29
 
 ### Added

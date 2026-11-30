@@ -434,7 +434,8 @@ SELECT p.id                                                    AS participant_id
        COALESCE(tp."joiningFeeUseVat", false)                  AS tariff_joining_fee_use_vat,
        COALESCE(tp."joiningFeeVatInPercent", 0::numeric)       AS tariff_joining_fee_vat_in_percent,
        c.area                                                  AS eeg_area,
-       COALESCE(tp."joiningFeeText", 'Beitrittsgebühr'::text)  AS tariff_joining_fee_text
+       COALESCE(tp."joiningFeeText", 'Beitrittsgebühr'::text)  AS tariff_joining_fee_text,
+       c.legal                                                 AS eeg_legal
 FROM base.participant p
          LEFT JOIN base.eeg c ON c.tenant::text = p.tenant::text
          LEFT JOIN base.meteringpoint pm ON pm.participant_id = p.id
