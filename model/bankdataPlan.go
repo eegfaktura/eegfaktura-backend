@@ -16,14 +16,14 @@ type bankMatch struct {
 }
 
 type bankIndex struct {
-	byTenant map[string]*BankCommunity
+	byTenant map[string][]*BankCommunity
 	byRc     map[string][]*BankCommunity
 }
 
 func newBankIndex(communities []*BankCommunity) *bankIndex {
-	ix := &bankIndex{byTenant: map[string]*BankCommunity{}, byRc: map[string][]*BankCommunity{}}
+	ix := &bankIndex{byTenant: map[string][]*BankCommunity{}, byRc: map[string][]*BankCommunity{}}
 	for _, c := range communities {
-		ix.byTenant[bankKey(c.Tenant)] = c
+		ix.byTenant[bankKey(c.Tenant)] = append(ix.byTenant[bankKey(c.Tenant)], c)
 		if rc := bankKey(c.RcNumber); rc != "" {
 			ix.byRc[rc] = append(ix.byRc[rc], c)
 		}
@@ -31,12 +31,13 @@ func newBankIndex(communities []*BankCommunity) *bankIndex {
 	return ix
 }
 
-// lookup: the tenant first, then the RC number; exactly one hit.
+// lookup: the tenant first, then the RC number; exactly one hit (tenants that differ only in case are ambiguous).
 func (ix *bankIndex) lookup(name string) bankMatch {
-	if c := ix.byTenant[bankKey(name)]; c != nil {
-		return bankMatch{community: c}
+	hits := ix.byTenant[bankKey(name)]
+	if len(hits) == 0 {
+		hits = ix.byRc[bankKey(name)]
 	}
-	switch hits := ix.byRc[bankKey(name)]; len(hits) {
+	switch len(hits) {
 	case 0:
 		return bankMatch{reason: BankReasonNoCommunity}
 	case 1:

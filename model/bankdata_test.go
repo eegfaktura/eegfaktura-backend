@@ -112,6 +112,11 @@ func TestPlanBankData_duplicatesAndDifferentMeters(t *testing.T) {
 	assert.Equal(t, BankReasonDuplicate, bkRow(t, p, "2").Reason)
 	assert.Equal(t, BankReasonMetersDiffer, bkRow(t, p, "3").Reason)
 	assert.Equal(t, "RC100002", bkRow(t, p, "4").Community.Tenant, "two metering points with the same community")
+
+	// two tenants that differ only in case: ambiguous, not the last one
+	twins := []*BankCommunity{bkCommunity("TE000501", "RC100501", bkIbanA), bkCommunity("te000501", "RC100502", bkIbanA)}
+	p = PlanBankData(bkSnap([]*BankMember{bkMember("5")}, []*BankMeter{bkMeter("5", "TE000501")}, twins...), nil)
+	assert.Equal(t, BankReasonAmbiguous, p.Rows[0].Reason)
 	assert.Equal(t, "RC100002, RC100002", bkRow(t, p, "4").MeterName)
 }
 
