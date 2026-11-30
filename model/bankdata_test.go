@@ -293,5 +293,7 @@ func TestBankApplyRequestValidateItems(t *testing.T) {
 		var ve *VfeegError
 		require.ErrorAs(t, err, &ve, name)
 		assert.Equal(t, c.code, ve.Code, name)
+		assert.NotContains(t, err.Error(), "Regel", "%s: no bulk-change wording", name)
+		assert.NotContains(t, err.Error(), "Treffer", "%s: no bulk-change wording", name)
 	}
 }

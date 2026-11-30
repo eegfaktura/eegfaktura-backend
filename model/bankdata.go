@@ -3,6 +3,7 @@ package model
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"strings"
 	"unicode"
 
@@ -144,24 +145,29 @@ type BankApplyResult struct {
 // given, no row twice (ErrBulkDuplicateItem). Whether the ids belong to the community is checked in the database.
 func (r *BankApplyRequest) ValidateItems() error {
 	if len(r.Items) == 0 {
-		return errBulkRule("keine Zeilen zum Übernehmen")
+		return errBankRequest("keine Zeilen zum Übernehmen")
 	}
 	seen := make(map[string]bool, len(r.Items))
 	for _, it := range r.Items {
 		if it == nil || it.ExpectedOld == "" || it.ExpectedNew == "" {
-			return errBulkRule("Zeile ohne Prüfwerte")
+			return errBankRequest("Zeile ohne Prüfwerte")
 		}
 		id, err := normParticipantId(it.ParticipantId)
 		if err != nil {
-			return err
+			return errBankRequest("participantId ungültig")
 		}
 		it.ParticipantId = id
-		if err := markSeen(seen, id); err != nil {
-			return err
+		if seen[id] {
+			return ErrBulkDuplicateItem(errors.New("Eine Zeile ist doppelt in der Anfrage."))
 		}
+		seen[id] = true
 	}
 	return nil
 }
+
+// errBankRequest: an invalid apply request of the bank data page (code of ErrBulkRule, without the bulk change's
+// "Regel ungültig").
+func errBankRequest(text string) error { return ErrBulkRule(errors.New("Anfrage ungültig: " + text)) }
 
 // bankKey normalises a metering point name, tenant or RC number for the matching: trimmed, case-insensitive.
 func bankKey(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
