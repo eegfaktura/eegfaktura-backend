@@ -219,11 +219,12 @@ func fingerprint(parts ...string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// oldFingerprint covers the member's bank data as stored, and whether it has a bank account row at all.
+// oldFingerprint covers the member's bank data as stored, its direct debit type (the preview's warning depends on
+// it), and whether it has a bank account row at all.
 func oldFingerprint(m *BankMember) string {
 	row := "no-row"
 	if m.BankId.Valid {
 		row = "row"
 	}
-	return fingerprint("old", row, m.Iban.String, m.Owner.String, m.BankName.String)
+	return fingerprint("old", row, m.Iban.String, m.Owner.String, m.BankName.String, m.DebitType.String)
 }

@@ -197,6 +197,7 @@ func TestPlanBankData_fingerprintsAndKeep(t *testing.T) {
 	base := plan(bkMember("1"), c, nil).Rows[0]
 	for name, mod := range map[string]func(m *BankMember, c *BankCommunity){
 		"member owner":     func(m *BankMember, _ *BankCommunity) { m.Owner = null.StringFrom("Neu") },
+		"member debit":     func(m *BankMember, _ *BankCommunity) { m.DebitType = null.StringFrom("CORE") },
 		"member iban":      func(m *BankMember, _ *BankCommunity) { m.Iban = null.StringFrom("AT00") },
 		"community owner":  func(_ *BankMember, c *BankCommunity) { c.Owner = null.StringFrom("Neu") },
 		"community bank":   func(_ *BankMember, c *BankCommunity) { c.BankName = null.StringFrom("Neu") },
