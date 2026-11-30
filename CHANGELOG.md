@@ -14,11 +14,12 @@ this changelog highlights the changes relevant for overview and operations.
   `POST /bulkchange/bankdata/preview` (header `tenant` = the platform community, e.g. RC000000; no body) matches every
   member to a community by the name of its active metering point (trimmed, case-insensitive; tenant first, then RC
   number; exactly one hit, a community at only one member) and answers one row per member: `CHANGED`,
-  `UNCHANGED_TARGET`, `NO_ACCOUNT` (the community has no IBAN) or `NOT_MATCHABLE` with a reason. IBANs only
+  `UNCHANGED_TARGET`, `NO_ACCOUNT` (the community has no IBAN, or one failing the mod-97 check: reason
+  `INVALID_IBAN`) or `NOT_MATCHABLE` with a reason. IBANs only
   shortened (first and last four characters); no owner, no bank name. `POST /bulkchange/bankdata/apply` takes the
-  `CHANGED` rows with their fingerprints and writes IBAN (without blanks), owner and bank name of the community to
-  the member's bank account (an empty owner or bank name does not overwrite; a member without a bank account row
-  gets one without mandate date) and `lastModifiedBy`/`lastModifiedDate`; a row changed since the preview is skipped
+  `CHANGED` rows with their fingerprints and writes IBAN (without blanks, upper-cased), owner and bank name (trimmed)
+  of the community to the member's bank account (an empty owner or bank name does not overwrite; a member without a
+  bank account row gets one without mandate date and with direct debit type `NONE`) and `lastModifiedBy`/`lastModifiedDate`; a row changed since the preview is skipped
   (`CHANGED_SINCE_PREVIEW`). Direct debit type, mandate reference, mandate date and the communities are never
   written. Same error codes, tenant lock (409) and body limit as the bulk change. No migration. Contract with
   eegfaktura-admin: new fixtures `api/testdata/bulkchange/bankdata.*.json`; roll out the backend first.
