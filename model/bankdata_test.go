@@ -232,6 +232,21 @@ func TestPlanBankData_ibanCaseAndCheck(t *testing.T) {
 	assert.Equal(t, BulkClassUnchangedTarget, bkRow(t, p, "3").Class, "case does not count")
 }
 
+// Owner and bank name are compared and stored trimmed.
+func TestPlanBankData_trimsOwnerAndBank(t *testing.T) {
+	c := bkCommunity("RC100001", "RC100001", bkIbanA)
+	c.Owner, c.BankName = null.StringFrom("  Inhaber RC100001 "), null.StringFrom(" Bank RC100001")
+	same := bkMember("1")
+	same.Iban, same.Owner, same.BankName = null.StringFrom(bkIbanA), null.StringFrom("Inhaber RC100001 "), null.StringFrom("Bank RC100001")
+	p := PlanBankData(bkSnap([]*BankMember{same}, []*BankMeter{bkMeter("1", "RC100001")}, c), nil)
+	assert.Equal(t, BulkClassUnchangedTarget, p.Rows[0].Class)
+
+	other := bkMember("1")
+	p = PlanBankData(bkSnap([]*BankMember{other}, []*BankMeter{bkMeter("1", "RC100001")}, c), nil)
+	assert.Equal(t, null.StringFrom("Inhaber RC100001"), p.Rows[0].NewOwner)
+	assert.Equal(t, null.StringFrom("Bank RC100001"), p.Rows[0].NewBankName)
+}
+
 func TestValidIban(t *testing.T) {
 	for _, ok := range []string{bkIbanA, bkIbanB, "DE89370400440532013000", "GB82WEST12345698765432"} {
 		assert.True(t, validIban(ok), ok)

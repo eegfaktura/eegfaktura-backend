@@ -140,13 +140,14 @@ func planBankRow(m *BankMember, meterNames []string, match bankMatch) *BankRow {
 		r.NewIban = ""
 		return r
 	}
-	// an empty owner or bank name of the community does not overwrite the member's
-	r.NewOwner, r.NewBankName = m.Owner, m.BankName
-	if strings.TrimSpace(c.Owner.String) != "" {
-		r.NewOwner = null.StringFrom(c.Owner.String)
+	// owner and bank name compared and stored trimmed (as participantDao.trimBankName); an empty one of the community
+	// does not overwrite the member's
+	r.NewOwner, r.NewBankName = trimNull(m.Owner), trimNull(m.BankName)
+	if o := strings.TrimSpace(c.Owner.String); o != "" {
+		r.NewOwner = null.StringFrom(o)
 	}
-	if strings.TrimSpace(c.BankName.String) != "" {
-		r.NewBankName = null.StringFrom(c.BankName.String)
+	if b := strings.TrimSpace(c.BankName.String); b != "" {
+		r.NewBankName = null.StringFrom(b)
 	}
 	r.NewText = MaskIban(r.NewIban)
 	if compactIban(m.Iban.String) != r.NewIban {
@@ -155,10 +156,10 @@ func planBankRow(m *BankMember, meterNames []string, match bankMatch) *BankRow {
 			r.Hints = append(r.Hints, BankHintDirectDebit)
 		}
 	}
-	if m.Owner.String != r.NewOwner.String {
+	if strings.TrimSpace(m.Owner.String) != r.NewOwner.String {
 		r.Fields = append(r.Fields, BankFieldOwner)
 	}
-	if m.BankName.String != r.NewBankName.String {
+	if strings.TrimSpace(m.BankName.String) != r.NewBankName.String {
 		r.Fields = append(r.Fields, BankFieldBankName)
 	}
 	r.OldValue = oldFingerprint(m)
@@ -168,4 +169,12 @@ func planBankRow(m *BankMember, meterNames []string, match bankMatch) *BankRow {
 		r.Class = BulkClassChanged
 	}
 	return r
+}
+
+// trimNull trims a value and keeps NULL.
+func trimNull(v null.String) null.String {
+	if v.Valid {
+		v.String = strings.TrimSpace(v.String)
+	}
+	return v
 }
