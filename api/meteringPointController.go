@@ -158,7 +158,7 @@ func (h *MeteringHandler) updateMeteringPoint() middleware.JWTHandlerFunc {
 		if m.State != nil {
 			activeSince = &m.State.ActiveSince
 		}
-		stored, err := h.checkMeterSave(r.Context(), tenant, participantId, meterId, &m.RegisteredSince, activeSince)
+		stored, online, err := h.checkMeterSave(r.Context(), tenant, participantId, meterId, &m.RegisteredSince, activeSince)
 		if err != nil {
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, err)
 			return
@@ -166,7 +166,7 @@ func (h *MeteringHandler) updateMeteringPoint() middleware.JWTHandlerFunc {
 
 		m.ModifiedAt = civil.Now()
 		m.ModifiedBy = null.StringFrom(claims.Username)
-		err = h.db.UpdateMeteringPoint(r.Context(), tenant, claims.Username, participantId, meterId, &m)
+		err = h.db.UpdateMeteringPoint(r.Context(), tenant, claims.Username, participantId, meterId, online, &m)
 		if err != nil {
 			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to update metering point.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, err)
@@ -215,7 +215,7 @@ func (h *MeteringHandler) updateMeteringPointPartial() middleware.JWTHandlerFunc
 			// no date (e.g. null) compares as the zero date, i.e. as a change; the database rejects what is no date
 			s, _ := value.(string)
 			registeredSince, _ := civil.ParseDate(s)
-			if _, err := h.checkMeterSave(r.Context(), tenant, pId, mId, &registeredSince, nil); err != nil {
+			if _, _, err := h.checkMeterSave(r.Context(), tenant, pId, mId, &registeredSince, nil); err != nil {
 				respondWith(r.Context(), w, http.StatusBadRequest, tenant, err)
 				return
 			}

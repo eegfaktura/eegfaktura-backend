@@ -25,6 +25,16 @@ this changelog highlights the changes relevant for overview and operations.
   written. Same error codes, tenant lock (409) and body limit as the bulk change. No migration. Contract with
   eegfaktura-admin: new fixtures `api/testdata/bulkchange/bankdata.*.json`; roll out the backend first.
 
+### Fixed
+- **A status from the grid operator is no longer reset when someone saves the metering point** (platform#291).
+  Saving a metering point (PUT `/meteringpoint/{pid}/update/{mid}`) wrote the whole metering point from the request,
+  so a member opened before an EDA message arrived (e.g. ZUSTIMMUNG_ECON → APPROVED) set the old state back. The
+  save never writes `process_state` now; for an online community it also leaves `status`, `active` and `statusCode`
+  to the EDA messages. An offline community (no EDA) keeps setting the status by hand as before, with the „Zustand“
+  select that eegfaktura-web shows EEG admins of offline communities. The answer carries the stored `processState`,
+  `status`, `statusCode` and `consentId` instead of those sent (none when no row was updated). No migration; rows
+  already reset are corrected separately.
+
 ## [1.24.0] – 2026-11-29
 
 ### Added
