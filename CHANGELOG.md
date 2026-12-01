@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.25.0] – 2026-12-01
+
 ### Added
 - **„Bankdaten übernehmen“** (konzept-bankdaten-plattform-gemeinschaft.md): two superuser-only routes in the bulk
   change router, so the admin host reaches them under `/api/bulkchange/…` without an ingress change.
