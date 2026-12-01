@@ -43,7 +43,7 @@ type MeteringPointRepository interface {
 	MeteringPointRevokeActive(ctx context.Context, tenant, meterId string, inactiveSince civil.Date) (bool, error)
 	MeteringPointRevokeByConsentId(ctx context.Context, receiver string, consentId *string, meterId string, consentEnd civil.Date) ([]RevokedTenant, error)
 	ImportMeteringPoints(ctx context.Context, tenant, username, participantId string, point []*model.MeteringPoint) error
-	UpdateMeteringPoint(ctx context.Context, tenant, username, participantId, meterId string, meteringPoint *model.MeteringPoint) error
+	UpdateMeteringPoint(ctx context.Context, tenant, username, participantId, meterId string, online bool, meteringPoint *model.MeteringPoint) error
 	UpdateMeteringPointPartial(ctx context.Context, tenant, username, participantId, meterId string, values map[string]interface{}) error
 	UpdateActiveMeteringPoints(ctx context.Context, tenant string, ml []model.Meter) error
 	MeteringPointChangePartFactor(ctx context.Context, tenant, participantId string, meters []model.Meter) error
@@ -135,8 +135,8 @@ func (db *sqlDatabase) ImportMeteringPoints(ctx context.Context, tenant, usernam
 	})
 }
 
-func (db *sqlDatabase) UpdateMeteringPoint(ctx context.Context, tenant, username, participantId, meterId string, point *model.MeteringPoint) error {
-	return UpdateMeteringPoint(ctx, db.db, tenant, username, participantId, meterId, point)
+func (db *sqlDatabase) UpdateMeteringPoint(ctx context.Context, tenant, username, participantId, meterId string, online bool, point *model.MeteringPoint) error {
+	return UpdateMeteringPoint(ctx, db.db, tenant, username, participantId, meterId, online, point)
 }
 
 func (db *sqlDatabase) UpdateMeteringPointPartial(ctx context.Context, tenant, username, participantId, meterId string, values map[string]interface{}) error {
@@ -540,7 +540,11 @@ func UpdateMeteringPointPartial(ctx context.Context, db *sqlx.DB, tenant, userna
 	return nil
 }
 
-func UpdateMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, username, participantId, meterId string, meteringPoint *model.MeteringPoint) error {
+// UpdateMeteringPoint saves the metering point as edited by the user. The process state is never taken from the
+// request: EDA messages and the status functions set it, and a client that had the member open before a message
+// arrived would reset it (platform#291). For an online community the same holds for status, active and statusCode;
+// an offline community has no EDA and sets the status by hand (the admin's "Zustand" select).
+func UpdateMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, username, participantId, meterId string, online bool, meteringPoint *model.MeteringPoint) error {
 	// The number in the path is the row that is updated (metering_point_id is skipupdate); derive
 	// the grid operator from it, not from the body (platform#107).
 	meteringPoint.MeteringPoint = meterId
@@ -558,22 +562,34 @@ func UpdateMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, username, par
 	updateEntry := meteringEntryType{
 		MeteringPoint: &updateObject, ActiveSince: meteringPoint.State.ActiveSince, Active: int(calcActive(updateObject.Status)),
 	}
+	record, err := exp.NewRecordFromStruct(updateEntry, false, true)
+	if err != nil {
+		return model.ErrUpdateMeter(err)
+	}
+	delete(record, "process_state")
+	if online {
+		delete(record, "status")
+		delete(record, "active")
+		delete(record, "statusCode")
+	}
 	statement, _, err := goqu.Update(TABLE_METERINGPOINT).
-		Set(updateEntry).
+		Set(record).
 		Where(goqu.Ex{
 			"tenant":            goqu.Op{"eq": tenant},
 			"metering_point_id": goqu.Op{"eq": meterId},
 			"participant_id":    goqu.Op{"eq": participantId},
 		}).
-		Returning("tech_code", "fuel_code").
+		Returning("tech_code", "fuel_code", "process_state", "status", "statusCode").
 		ToSQL()
 	if err != nil {
 		return model.ErrUpdateMeter(err)
 	}
 	// TechCode/FuelCode are not written here (only the metering point list sets them): the caller gets the stored
-	// ones back, not what the client sent (eegfaktura-dev#56 #14); no row updated, none stored
+	// ones back, not what the client sent (eegfaktura-dev#56 #14); no row updated, none stored. The state is
+	// answered as stored too (platform#291).
 	meteringPoint.TechCode, meteringPoint.FuelCode = null.String{}, null.String{}
-	err = db.QueryRowx(statement).Scan(&meteringPoint.TechCode, &meteringPoint.FuelCode)
+	err = db.QueryRowx(statement).Scan(&meteringPoint.TechCode, &meteringPoint.FuelCode,
+		&meteringPoint.ProcessState, &meteringPoint.Status, &meteringPoint.StatusCode)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		log.WithContext(ctx).WithError(err).WithField("SQL", "UPDATE").Error("SQL statement failed")
 		return model.ErrUpdateMeter(err)
