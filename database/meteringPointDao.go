@@ -543,7 +543,7 @@ func UpdateMeteringPointPartial(ctx context.Context, db *sqlx.DB, tenant, userna
 // UpdateMeteringPoint saves the metering point as edited by the user. The process state is never taken from the
 // request: EDA messages and the status functions set it, and a client that had the member open before a message
 // arrived would reset it (platform#291). For an online community the same holds for status, active and statusCode;
-// an offline community has no EDA and sets the status by hand (the admin's "Zustand" select).
+// an offline community has no EDA and sets the status by hand (eegfaktura-web's "Zustand" select for EEG admins).
 func UpdateMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, username, participantId, meterId string, online bool, meteringPoint *model.MeteringPoint) error {
 	// The number in the path is the row that is updated (metering_point_id is skipupdate); derive
 	// the grid operator from it, not from the body (platform#107).
@@ -579,17 +579,19 @@ func UpdateMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, username, par
 			"metering_point_id": goqu.Op{"eq": meterId},
 			"participant_id":    goqu.Op{"eq": participantId},
 		}).
-		Returning("tech_code", "fuel_code", "process_state", "status", "statusCode").
+		Returning("tech_code", "fuel_code", "process_state", "status", "statusCode", "consent_id").
 		ToSQL()
 	if err != nil {
 		return model.ErrUpdateMeter(err)
 	}
 	// TechCode/FuelCode are not written here (only the metering point list sets them): the caller gets the stored
-	// ones back, not what the client sent (eegfaktura-dev#56 #14); no row updated, none stored. The state is
-	// answered as stored too (platform#291).
+	// ones back, not what the client sent (eegfaktura-dev#56 #14). The same for the state and the consent id
+	// (platform#291). No row updated: nothing stored, none of them handed back.
 	meteringPoint.TechCode, meteringPoint.FuelCode = null.String{}, null.String{}
+	meteringPoint.ProcessState, meteringPoint.Status, meteringPoint.StatusCode = "", "", null.Int{}
+	meteringPoint.ConsentId = null.String{}
 	err = db.QueryRowx(statement).Scan(&meteringPoint.TechCode, &meteringPoint.FuelCode,
-		&meteringPoint.ProcessState, &meteringPoint.Status, &meteringPoint.StatusCode)
+		&meteringPoint.ProcessState, &meteringPoint.Status, &meteringPoint.StatusCode, &meteringPoint.ConsentId)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		log.WithContext(ctx).WithError(err).WithField("SQL", "UPDATE").Error("SQL statement failed")
 		return model.ErrUpdateMeter(err)

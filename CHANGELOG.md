@@ -30,9 +30,10 @@ this changelog highlights the changes relevant for overview and operations.
   Saving a metering point (PUT `/meteringpoint/{pid}/update/{mid}`) wrote the whole metering point from the request,
   so a member opened before an EDA message arrived (e.g. ZUSTIMMUNG_ECON → APPROVED) set the old state back. The
   save never writes `process_state` now; for an online community it also leaves `status`, `active` and `statusCode`
-  to the EDA messages. An offline community (no EDA) keeps setting the status by hand with the admin's „Zustand“
-  field as before. The answer carries the stored `processState`, `status` and `statusCode` instead of those sent.
-  No migration; rows already reset are corrected separately.
+  to the EDA messages. An offline community (no EDA) keeps setting the status by hand as before, with the „Zustand“
+  select that eegfaktura-web shows EEG admins of offline communities. The answer carries the stored `processState`,
+  `status`, `statusCode` and `consentId` instead of those sent (none when no row was updated). No migration; rows
+  already reset are corrected separately.
 
 ## [1.24.0] – 2026-11-29
 
