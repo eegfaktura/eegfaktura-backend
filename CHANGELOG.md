@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.26.0] – 2026-12-02
+
 ### Contract
 - **`base.billing_masterdata` gets the column `eeg_legal`** (text, last column; = `base.eeg.legal`: `verein`,
   `genossenschaft`, `gesellschaft` or `keine`), migration `20261130090000_billing_masterdata_eeg_legal`
