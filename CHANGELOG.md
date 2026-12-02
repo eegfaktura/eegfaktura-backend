@@ -12,9 +12,15 @@ this changelog highlights the changes relevant for overview and operations.
 - **`base.billing_masterdata` gets the column `eeg_legal`** (text, last column; = `base.eeg.legal`: `verein`,
   `genossenschaft`, `gesellschaft` or `keine`), migration `20261130090000_billing_masterdata_eeg_legal`
   (platform#263). Readers: eegfaktura-billing, which uses it from its next version for the label of the register
-  number on the invoice (ZVR-Zahl, Firmenbuchnummer, Registernummer); eegfaktura-v3, which reads the view (one more
-  column at the end). An older billing reads the view with `m.*` and ignores the column: **deploy backend before
-  billing.** No data change.
+  number on the invoice (ZVR-Zahl, Firmenbuchnummer, Registernummer). An older billing reads the view with `m.*` and
+  ignores the column. **Deploy order:** backend before billing; eegfaktura-web#320 no later than billing (before it,
+  web could not save the legal form). **Rollback:** roll back billing first, then `down 1` (README, *Rollback to an
+  older image*) while the new backend is scaled to 0; otherwise every billing run fails. No data change.
+  **v3:** its `billing-view-union.sql` replaces `base.billing_masterdata` with a UNION view that lacks `eeg_legal`
+  (as it already lacks `eeg_area` and `tariff_joining_fee_text`); v3's `LegacyViewGuard` reports the column as
+  missing. v3 is not in production. Follow-up in the v3 repository: a copy of this migration in `docker/legacy-base`
+  and the column in the UNION; where the UNION is installed, this migration replaces it with the plain definition —
+  remove it with `billing-view-rollback.sql` first and reinstall it afterwards.
 
 ## [1.25.0] – 2026-12-01
 

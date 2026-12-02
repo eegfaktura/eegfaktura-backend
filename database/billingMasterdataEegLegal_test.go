@@ -27,7 +27,8 @@ func TestBillingMasterdataEegLegalMigrationUpDown(t *testing.T) {
 	for _, c := range []struct{ tenant, legal, participant string }{
 		{"TE000061", "verein", "5f0c1a2e-0b7d-4c55-9a51-7d3f2b6a0061"},
 		{"TE000062", "genossenschaft", "5f0c1a2e-0b7d-4c55-9a51-7d3f2b6a0062"},
-		{"TE000063", "keine", "5f0c1a2e-0b7d-4c55-9a51-7d3f2b6a0063"},
+		{"TE000063", "gesellschaft", "5f0c1a2e-0b7d-4c55-9a51-7d3f2b6a0063"},
+		{"TE000064", "keine", "5f0c1a2e-0b7d-4c55-9a51-7d3f2b6a0064"},
 	} {
 		_, err := dbx.Exec(`INSERT INTO base.eeg (tenant, name, description, "rcNumber", area, legal, gridoperator_code,
 			gridoperator_name, "communityId", street, "streetNumber", city, zip, email)

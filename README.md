@@ -161,6 +161,7 @@ follow the steps above):
 | `20261116090000` (column `tariff."joiningFeeText"`, views `activeTariff` and `billing_masterdata`) | the file runs as one transaction: the column and both views are changed or nothing is (`SELECT table_name FROM information_schema.columns WHERE table_schema = 'base' AND column_name IN ('joiningFeeText', 'tariff_joining_fee_text');` lists `tariff`, `activetariff` and `billing_masterdata`, or none) | `version = 20261106100000`: the file runs again (`IF NOT EXISTS`, `CREATE OR REPLACE VIEW`) |
 | `20261128120000` (index `processhistory_tenant_protocol_date_idx`, `CONCURRENTLY`) | `SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass('base.processhistory_tenant_protocol_date_idx');` | no row or `false`: `DROP INDEX CONCURRENTLY IF EXISTS base.processhistory_tenant_protocol_date_idx;`, then `version = 20261116090000`. `true`: `version = 20261128120000` |
 | `20261128120100` (index `processhistory_tenant_conversation_idx`, `CONCURRENTLY`) | `SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass('base.processhistory_tenant_conversation_idx');` | no row or `false`: `DROP INDEX CONCURRENTLY IF EXISTS base.processhistory_tenant_conversation_idx;`, then `version = 20261128120000`. `true`: `version = 20261128120100` |
+| `20261130090000` (view `billing_masterdata`, column `eeg_legal`) | the statement either ran or not | `version = 20261128120100`: the file runs again (`CREATE OR REPLACE VIEW`) |
 
 ### Rollback to an older image
 
@@ -176,10 +177,11 @@ migrate -path ./migrations \
 
 | Back to | Newest version afterwards | `<n>` |
 |---|---|---|
-| before the process history indexes (platform#282: `20261128120000`, `20261128120100`) | `20261116090000` | `2` |
-| also before the joining fee text (platform#260: `20261116090000`) | `20261106100000` | `3` |
-| also before P2P/EVA (backend#147: `20261106090000`, `20261106100000`) | `20261105120000` | `5` |
-| also before backend#145/#146 (`20261105110000`, `20261105110100`, `20261105120000`) | `20261028130000` | `8` |
+| before platform#263 (`20261130090000`) | `20261128120100` | `1` |
+| also before the process history indexes (platform#282: `20261128120000`, `20261128120100`) | `20261116090000` | `3` |
+| also before the joining fee text (platform#260: `20261116090000`) | `20261106100000` | `4` |
+| also before P2P/EVA (backend#147: `20261106090000`, `20261106100000`) | `20261105120000` | `6` |
+| also before backend#145/#146 (`20261105110000`, `20261105110100`, `20261105120000`) | `20261028130000` | `9` |
 
 `migrate … version` shows the current version first; `goto <version>` with the version of the second column does the
 same as `down <n>`. Without the CLI, apply the `.down.sql` files newest first with `psql -f` (not in one transaction:
