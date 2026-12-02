@@ -105,24 +105,25 @@ func meterSaveRules(eeg *model.Eeg, stored *model.MeteringPoint, registeredSince
 }
 
 // checkMeterSave loads the community and the stored metering point of the member (the query is bound to the
-// tenant) and applies meterSaveRules. It returns the stored metering point when the rules applied (online EEG).
-func (h *MeteringHandler) checkMeterSave(ctx context.Context, tenant, participantId, meterId string, registeredSince *civil.Date, activeSince *civil.NullDate) (*model.MeteringPoint, error) {
+// tenant) and applies meterSaveRules. It returns the stored metering point when the rules applied (online EEG) and
+// whether the community is online (platform#291).
+func (h *MeteringHandler) checkMeterSave(ctx context.Context, tenant, participantId, meterId string, registeredSince *civil.Date, activeSince *civil.NullDate) (*model.MeteringPoint, bool, error) {
 	eeg, err := h.db.GetEegById(ctx, tenant)
 	if err != nil {
-		return nil, model.ErrGetEeg(err)
+		return nil, false, model.ErrGetEeg(err)
 	}
 	if !eeg.Online {
-		return nil, nil
+		return nil, false, nil
 	}
 	ms, err := h.db.FindAllMeteringByTenant(ctx, tenant, participantId, []string{meterId})
 	if err != nil {
-		return nil, err
+		return nil, true, err
 	}
 	// one entry per metering point and member (primary key); none: the update changes nothing, as before
 	if len(ms) != 1 {
-		return nil, nil
+		return nil, true, nil
 	}
-	return ms[0], meterSaveRules(eeg, ms[0], registeredSince, activeSince, today())
+	return ms[0], true, meterSaveRules(eeg, ms[0], registeredSince, activeSince, today())
 }
 
 // meterOf is the metering point meterId of the participant, nil when it has none.

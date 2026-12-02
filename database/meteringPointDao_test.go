@@ -1058,12 +1058,16 @@ func Test_UpdateMeteringPoint(t *testing.T) {
 
 	expectedRegistrationDate := civil.DateFor(2023, 8, 16)
 	expectedactiveDate := civil.DateFor(2023, 1, 1)
-	err = db.UpdateMeteringPoint(context.Background(), "TE000002", "test", "ea9942db-03da-11ee-b82b-5a985b4b033a", m.MeteringPoint, &m)
+	err = db.UpdateMeteringPoint(context.Background(), "TE000002", "test", "ea9942db-03da-11ee-b82b-5a985b4b033a", m.MeteringPoint, true, &m)
 	require.NoError(t, err)
 
-	mUnderTest, err := db.FindMeteringById(context.Background(), "TE000002", "AT0030000000000000000000030041724")
+	// the save of an online community does not activate the metering point (platform#291): looked up in any state
+	ms, err := db.FindAllMeteringByTenant(context.Background(), "TE000002", "ea9942db-03da-11ee-b82b-5a985b4b033a", []string{"AT0030000000000000000000030041724"})
 	require.NoError(t, err)
+	require.Len(t, ms, 1)
+	mUnderTest := ms[0]
 
+	require.Equal(t, model.S_INIT, mUnderTest.Status, "status not taken from the request")
 	require.Equal(t, expectedRegistrationDate, mUnderTest.RegisteredSince)
 	require.Equal(t, expectedactiveDate, mUnderTest.State.ActiveSince.Date)
 }
@@ -1093,7 +1097,7 @@ func Test_UpdateMeteringPoint_returnsStoredCodes(t *testing.T) {
 	m := model.MeteringPoint{MeteringPoint: meter, Direction: model.GENERATOR, Status: model.S_ACTIVE,
 		TechCode: null.StringFrom("HACK"), FuelCode: null.StringFrom("HACK"),
 		State: &model.MeterState{ActiveSince: civil.NullDate{Date: civil.DateFor(2023, 1, 1), Valid: true}}}
-	require.NoError(t, db.UpdateMeteringPoint(context.Background(), tenant, "test", participant, meter, &m))
+	require.NoError(t, db.UpdateMeteringPoint(context.Background(), tenant, "test", participant, meter, true, &m))
 	assert.Equal(t, null.StringFrom("PV"), m.TechCode)
 	assert.Equal(t, null.StringFrom("E000"), m.FuelCode)
 	tech, fuel := codes()
@@ -1102,7 +1106,7 @@ func Test_UpdateMeteringPoint_returnsStoredCodes(t *testing.T) {
 
 	// no row of this participant: nothing stored, no codes handed back
 	m.TechCode = null.StringFrom("HACK")
-	require.NoError(t, db.UpdateMeteringPoint(context.Background(), tenant, "test", "00000000-0000-4000-8000-000000000000", meter, &m))
+	require.NoError(t, db.UpdateMeteringPoint(context.Background(), tenant, "test", "00000000-0000-4000-8000-000000000000", meter, true, &m))
 	assert.False(t, m.TechCode.Valid)
 }
 

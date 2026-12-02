@@ -32,6 +32,8 @@ func InitBulkChangeRouter(r *mux.Router, db database.Database) *mux.Router {
 	s.HandleFunc("/tariffs", middleware.ProtectSuperuser(h.tariffs())).Methods("GET")
 	s.HandleFunc("/preview", middleware.ProtectSuperuser(h.preview())).Methods("POST")
 	s.HandleFunc("/apply", middleware.ProtectSuperuser(h.apply())).Methods("POST")
+	s.HandleFunc("/bankdata/preview", middleware.ProtectSuperuser(h.bankDataPreview())).Methods("POST")
+	s.HandleFunc("/bankdata/apply", middleware.ProtectSuperuser(h.bankDataApply())).Methods("POST")
 	return r
 }
 
@@ -56,6 +58,13 @@ func bulkStatus(code int) int {
 
 // respondBulkError answers with the code and German text; a database failure only with a neutral text.
 func respondBulkError(w http.ResponseWriter, r *http.Request, tenant string, err error) {
+	respondOpsError(w, r, tenant, err, "Die Massenänderung ist fehlgeschlagen; es wurde nichts geändert.",
+		"Das Ergebnis der Massenänderung ist unklar. Bitte die Vorschau neu laden und prüfen.")
+}
+
+// respondOpsError is respondBulkError with the texts of a failure (6105) and of an unclear outcome (6108) of the
+// calling page.
+func respondOpsError(w http.ResponseWriter, r *http.Request, tenant string, err error, failed, unclear string) {
 	var ve *model.VfeegError
 	if !errors.As(err, &ve) {
 		ve = model.ErrBulkChange(err)
@@ -67,9 +76,9 @@ func respondBulkError(w http.ResponseWriter, r *http.Request, tenant string, err
 	}
 	// logged once with the real error; the client gets a neutral text (respondWith would log a second time)
 	log.WithContext(r.Context()).WithField("tenant", tenant).WithField("code", ve.Code).WithError(err).Error("bulk change failed")
-	text := "Die Massenänderung ist fehlgeschlagen; es wurde nichts geändert."
+	text := failed
 	if ve.Code == 6108 {
-		text = "Das Ergebnis der Massenänderung ist unklar. Bitte die Vorschau neu laden und prüfen."
+		text = unclear
 	}
 	respondWithHttpError(w, status, &HttpError{Code: ve.Code, Error: text, Message: text})
 }

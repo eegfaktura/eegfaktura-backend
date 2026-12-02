@@ -238,19 +238,35 @@ func (r *BulkApplyRequest) ValidateItems() error {
 		if it == nil {
 			return errBulkRule("leerer Treffer")
 		}
-		id := uuid.Parse(it.ParticipantId)
-		if id == nil {
-			return errBulkRule("participantId ungültig")
+		id, err := normParticipantId(it.ParticipantId)
+		if err != nil {
+			return err
 		}
-		it.ParticipantId = id.String()
+		it.ParticipantId = id
 		if (it.MeteringPointId != "") != (r.Rule.Field == BulkMeterTariff) {
 			return errBulkRule("meteringPointId nur und immer bei %s", BulkMeterTariff)
 		}
-		key := BulkItemKey(it.ParticipantId, it.MeteringPointId)
-		if seen[key] {
-			return ErrBulkDuplicateItem(errors.New("Ein Treffer ist doppelt in der Anfrage."))
+		if err := markSeen(seen, BulkItemKey(it.ParticipantId, it.MeteringPointId)); err != nil {
+			return err
 		}
-		seen[key] = true
 	}
+	return nil
+}
+
+// normParticipantId lower-cases a well-formed participant id of an apply request (ErrBulkRule otherwise).
+func normParticipantId(id string) (string, error) {
+	u := uuid.Parse(id)
+	if u == nil {
+		return "", errBulkRule("participantId ungültig")
+	}
+	return u.String(), nil
+}
+
+// markSeen notes the key of a hit of an apply request; ErrBulkDuplicateItem if it was there before.
+func markSeen(seen map[string]bool, key string) error {
+	if seen[key] {
+		return ErrBulkDuplicateItem(errors.New("Ein Treffer ist doppelt in der Anfrage."))
+	}
+	seen[key] = true
 	return nil
 }
