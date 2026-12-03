@@ -19,10 +19,16 @@ func assertPartitionFactorMeters(ctx context.Context, db database.Database, tena
 		return nil
 	}
 	ids := make([]string, 0, len(meters))
+	seen := map[string]bool{}
 	for _, m := range meters {
 		if m == nil { // {"meteringPoints":[null]} (261005-ca6)
 			return model.ErrParseJson(errors.New("empty metering point entry"))
 		}
+		// one process per metering point (platform#297): the same metering point twice would start two processes
+		if seen[m.MeteringPoint] {
+			return model.ErrParseJson(fmt.Errorf("metering point %s given twice", m.MeteringPoint))
+		}
+		seen[m.MeteringPoint] = true
 		ids = append(ids, m.MeteringPoint)
 	}
 	own, err := db.FindMeteringByIds(ctx, tenant, ids)
