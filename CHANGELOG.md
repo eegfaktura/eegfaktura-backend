@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.26.1] – 2026-12-03
+
 ### Fixed
 - **Change of participation factor for several metering points rejected by the grid operator** (platform#297):
   `ChangePartitionFactor` sent one ANFORDERUNG_CPF per grid operator with all selected metering points; grid
