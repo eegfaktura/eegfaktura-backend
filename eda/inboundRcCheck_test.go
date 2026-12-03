@@ -58,7 +58,7 @@ func TestInbound_onlyForTheReceivingRcNumber(t *testing.T) {
 			`"meterList":[{"meteringPoint":"%[1]s","direction":"CONSUMPTION","partFact":50}]`, partFactStored(50)},
 		{"participation factor rejected", "partfact", protocolEcPrtChangeHandler, model.EC_PRTFACT_CHANGE,
 			model.EBMS_REJ_CHANGE_PARTFACT, `"responseData":[{"meteringPoint":"%[1]s","responseCode":[56]}]`,
-			notified(model.EBMS_REJ_CHANGE_PARTFACT)},
+			notifiedForMeter(model.EBMS_REJ_CHANGE_PARTFACT)},
 	}
 
 	var mails atomic.Int32
@@ -258,6 +258,16 @@ func notified(code model.EbMsMessageType) func(*testing.T, string, string) bool 
 		var n int
 		require.NoError(t, testDB.DbInstance.Get(&n, `SELECT count(*) FROM base.notification WHERE tenant = $1
 			AND notification->>'type' = $2`, tenant, string(code)))
+		return n > 0
+	}
+}
+
+// notifiedForMeter: the notification names the metering point (platform#297: one rejection per metering point).
+func notifiedForMeter(code model.EbMsMessageType) func(*testing.T, string, string) bool {
+	return func(t *testing.T, tenant, meter string) bool {
+		var n int
+		require.NoError(t, testDB.DbInstance.Get(&n, `SELECT count(*) FROM base.notification WHERE tenant = $1
+			AND notification->>'type' = $2 AND (notification->'meteringPoints')::jsonb = jsonb_build_array($3::text)`, tenant, string(code), meter))
 		return n > 0
 	}
 }

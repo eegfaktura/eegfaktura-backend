@@ -581,7 +581,7 @@ func protocolEcPrtChangeHandler(ctx context.Context, msg model.SubscribeMessage)
 	}
 
 	if errCode > 0 {
-		_ = db.SaveNotification(eeg.Id, msg.MessageCode, getMeterIdSlice(meters), convertCodes2Strings([]int16{errCode}), msg.Protocol)
+		_ = db.SaveNotification(eeg.Id, msg.MessageCode, messageMeters(&msg.Payload), convertCodes2Strings([]int16{errCode}), msg.Protocol)
 	}
 	_ = db.SaveHistory(eeg.Id, msg.MessageCode, msg.Payload.ConversationId, "ADMIN", "IN", msg.Protocol, msg.Payload)
 }
@@ -778,14 +778,6 @@ func messageMeters(p *model.EbmsMessage) []string {
 		}
 	}
 	return meters
-}
-
-func getMeterIdSlice(meters []model.Meter) []string {
-	ms := make([]string, len(meters))
-	for _, m := range meters {
-		ms = append(ms, m.MeteringPoint)
-	}
-	return ms
 }
 
 func meteringPointPerformAnswerMsg(ctx context.Context, sendMail services.SendMailFunc, ecId string, meterId []string, subject, templateConfigName string) error {
