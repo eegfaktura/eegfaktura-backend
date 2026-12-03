@@ -8,6 +8,14 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Fixed
+- **Change of participation factor for several metering points rejected by the grid operator** (platform#297):
+  `ChangePartitionFactor` sent one ANFORDERUNG_CPF per grid operator with all selected metering points; grid
+  operators expect one process per metering point and answered with ABLEHNUNG_CPF („Ungültige
+  Anforderungsdaten“). Now every metering point gets its own `eda/request` message, so its own process and
+  conversation id. The route `/changepartitionfactor`, the payload per message and eda-xp are unchanged; all metering
+  points are still checked before anything is sent.
+
 ## [1.26.0] – 2026-12-02
 
 ### Contract

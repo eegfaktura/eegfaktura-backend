@@ -142,39 +142,37 @@ func TakeZpListRequester(ecId string) (string, bool) {
 	return v.(string), true
 }
 
+// ChangePartitionFactor sends one ANFORDERUNG_CPF per metering point: grid operators reject a request that carries
+// several metering points (platform#297). All metering points are checked before anything is sent.
 var ChangePartitionFactor = func(eeg *model.Eeg, meterReq []*model.ChangePartitionFactorRequest) error {
-	operators := map[string][]model.Meter{}
-	var gridId string
-	//meterList := []model.Meter{}
+	type request struct {
+		gridId string
+		meter  model.Meter
+	}
+	requests := make([]request, 0, len(meterReq))
 	for _, m := range meterReq {
-		gridId = eeg.GridOperator
+		gridId := eeg.GridOperator
 		if m.GridOperatorId.Valid && len(m.GridOperatorId.ValueOrZero()) > 0 {
 			gridId = m.GridOperatorId.String
 		}
 		if gridId == "" {
 			return model.ErrEdaCommunication(errors.New("no Grid Operator specified"))
 		}
-
-		if _, ok := operators[gridId]; !ok {
-			operators[gridId] = []model.Meter{}
-		}
-
-		operators[gridId] = append(operators[gridId],
-			model.Meter{
-				MeteringPoint: m.MeteringPoint,
-				Direction:     m.Direction,
-				Activation:    m.Activation.Unix() * 1000,
-				PartFact:      m.PartFact,
-			})
+		requests = append(requests, request{gridId, model.Meter{
+			MeteringPoint: m.MeteringPoint,
+			Direction:     m.Direction,
+			Activation:    m.Activation.Unix() * 1000,
+			PartFact:      m.PartFact,
+		}})
 	}
 
-	for k, v := range operators {
-		ebmsMessage := createEbmsMessage(eeg, k, model.EBMS_REQ_CHANGE_PARTFACT)
+	for _, r := range requests {
+		ebmsMessage := createEbmsMessage(eeg, r.gridId, model.EBMS_REQ_CHANGE_PARTFACT)
 		ebmsMessage.EcType = eeg.Area
 		ebmsMessage.EcDisModel = model.AllocationModeType(eeg.AllocationMode)
-		ebmsMessage.MeterList = v
+		ebmsMessage.MeterList = []model.Meter{r.meter}
 
-		log.WithField("tenant", eeg.Id).Infof("Change Partition Factor. Grid operator %s, %d metering point(s)", k, len(v))
+		log.WithField("tenant", eeg.Id).Infof("Change Partition Factor. Grid operator %s, metering point %s", r.gridId, r.meter.MeteringPoint)
 		Broker().SendMessage(ebmsMessage)
 	}
 	return nil
