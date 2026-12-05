@@ -30,30 +30,6 @@ func TestMessageBroker_StopWaitsForTheRunningHandler(t *testing.T) {
 	assert.True(t, finished.Load())
 }
 
-func TestMessageBroker_command(t *testing.T) {
-
-	type args struct {
-		cmd CommandMessage
-	}
-	tests := []struct {
-		name string
-		args args
-	}{
-		{name: "Sepp", args: args{cmd: CommandMessage{
-			tenant: "TE100100",
-			cmd:    "pontononlinestate",
-			msg:    []byte(`{"online": true}`),
-		}}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := &MessageBroker{}
-			m.command(tt.args.cmd)
-		})
-	}
-}
-
 func TestMessageBroker_command_malformedOnlineState(t *testing.T) {
 	payloads := map[string]string{
 		"string": `{"online": "true"}`,

@@ -73,6 +73,17 @@ func arrayToString(n []int16) string {
 	return strings.Join(IDs, ", ")
 }
 
+// historyRows counts the processhistory rows of a conversation; the test removes them afterwards.
+func historyRows(t *testing.T, tenant, conversationId string) int {
+	t.Cleanup(func() {
+		_, err := testDB.DbInstance.Exec(`DELETE FROM base.processhistory WHERE "conversationId" = $1`, conversationId)
+		require.NoError(t, err)
+	})
+	var n int
+	require.NoError(t, testDB.DbInstance.Get(&n, `SELECT count(*) FROM base.processhistory WHERE tenant = $1 AND "conversationId" = $2`, tenant, conversationId))
+	return n
+}
+
 func prepareCPListRecordMock(messageCode model.EbMsMessageType) ( /*recorder *RecorderMock,*/ msg model.SubscribeMessage, err error) {
 	msg = model.SubscribeMessage{
 		MessageCode: messageCode,
@@ -201,13 +212,19 @@ func TestProtcolCrMsgHandler(t *testing.T) {
 	msg := model.SubscribeMessage{
 		MessageCode: model.EBMS_ENERGY_FILE_RESPONSE,
 		Protocol:    model.CR_MSG,
-		Tenant:      "TE1000001",
+		Tenant:      "TE000002",
 		Payload:     model.EbmsMessage{},
 	}
 	err := json.Unmarshal([]byte(jsonString), &msg.Payload)
 	require.NoError(t, err)
+	msg.Payload.EcId = "AT00300000000TC000002000000000001"
+	conversationId := msg.Payload.ConversationId
+	require.Equal(t, 0, historyRows(t, msg.Tenant, conversationId))
 
 	protocolCrMsgHandler(context.Background(), msg)
+
+	// one history entry per energy block of the energy file response
+	assert.Equal(t, len(msg.Payload.Energy), historyRows(t, msg.Tenant, conversationId))
 }
 
 func TestProtocolCrReqPtHandler(t *testing.T) {
@@ -244,13 +261,27 @@ func TestProtocolCrReqPtHandler(t *testing.T) {
 			msg := model.SubscribeMessage{
 				MessageCode: m.messageType,
 				Protocol:    model.CR_REQ_PT,
-				Tenant:      "TE1000001",
+				Tenant:      "TE000002",
 				Payload:     model.EbmsMessage{},
 			}
 			err := json.Unmarshal([]byte(m.message), &msg.Payload)
 			require.NoError(t, err)
+			msg.Payload.EcId = "AT00300000000TC000002000000000001"
+			conversationId := msg.Payload.ConversationId
+			require.Equal(t, 0, historyRows(t, msg.Tenant, conversationId))
+			var lastNotification int
+			require.NoError(t, testDB.DbInstance.Get(&lastNotification, `SELECT coalesce(max(id), 0) FROM base.notification`))
+			t.Cleanup(func() {
+				_, err := testDB.DbInstance.Exec(`DELETE FROM base.notification WHERE id > $1`, lastNotification)
+				require.NoError(t, err)
+			})
 
 			protocolCrReqPtHandler(context.Background(), msg)
+
+			assert.Equal(t, 1, historyRows(t, msg.Tenant, conversationId))
+			var added int
+			require.NoError(t, testDB.DbInstance.Get(&added, `SELECT count(*) FROM base.notification WHERE id > $1 AND tenant = $2`, lastNotification, msg.Tenant))
+			assert.Equal(t, 1, added)
 		})
 	}
 }
@@ -464,25 +495,32 @@ func TestProtocolEcReqOnlHandler(t *testing.T) {
 }
 
 func TestProtocolEcReqOnlHandler1(t *testing.T) {
-
-	type test struct {
-		name    string
-		message model.SubscribeMessage
+	const meter = "AT0030000000000000000000000902309" // ACTIVE at TE000002 (seed)
+	meterState := func() string {
+		var state string
+		require.NoError(t, testDB.DbInstance.Get(&state, `SELECT status || '/' || process_state FROM base.meteringpoint
+			WHERE tenant = 'TE000002' AND metering_point_id = $1`, meter))
+		return state
 	}
 
-	tests := []test{
-		{
-			name:    "Ablehnung - competing process",
-			message: prepareMessage(t, model.EBMS_ONLINE_REG_REJECTION, []int16{PARTICIPATION_FACTOR_OF_100_WOULD_BE_EXCEEDED, COMPETING_PROCESSES}),
-		},
-	}
+	// the other request of a competing process rejects ours: the active metering point stays as it is
+	msg := prepareMessage(t, model.EBMS_ONLINE_REG_REJECTION, []int16{PARTICIPATION_FACTOR_OF_100_WOULD_BE_EXCEEDED, COMPETING_PROCESSES})
+	msg.Tenant = "TE000002"
+	msg.Payload.EcId = "AT00300000000TC000002000000000001"
+	msg.Payload.ResponseData[0].MeteringPoint = meter
+	before := meterState()
+	require.Equal(t, "ACTIVE/ACTIVE", before)
+	var lastNotification int
+	require.NoError(t, testDB.DbInstance.Get(&lastNotification, `SELECT coalesce(max(id), 0) FROM base.notification`))
+	t.Cleanup(func() {
+		_, err := testDB.DbInstance.Exec(`DELETE FROM base.notification WHERE id > $1`, lastNotification)
+		require.NoError(t, err)
+	})
 
-	ctx := context.Background()
-	for _, m := range tests {
-		t.Run(m.name, func(t *testing.T) {
-			protocolEcReqOnlHandler(ctx, m.message)
-		})
-	}
+	protocolEcReqOnlHandler(context.Background(), msg)
+
+	assert.Equal(t, before, meterState())
+	assert.Equal(t, 1, historyRows(t, msg.Tenant, msg.Payload.ConversationId))
 }
 
 func TestProtocolCmRevImpHandler(t *testing.T) {
@@ -514,6 +552,8 @@ func TestProtocolCmRevImpHandler(t *testing.T) {
 
 			protocolCmRevImpHandler(context.Background(), msg)
 
+			// no community owns this RC number or metering point: nothing is recorded
+			assert.Equal(t, 0, historyRows(t, "TE1000001", msg.Payload.ConversationId))
 		})
 	}
 
