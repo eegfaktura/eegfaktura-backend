@@ -15,15 +15,7 @@ import (
 // The revoke carries the reason in the existing MQTT field "reason" (eda-xp writes it to CMRevoke); without a reason
 // the field is absent.
 func TestRevokeMeteringPointReason(t *testing.T) {
-	// a broker of its own (mock client) instead of the shared one of the other tests; Broker() is called first so
-	// that its once.Do cannot replace this instance later
-	shared := Broker()
-	b, err := NewMessageBroker()
-	require.NoError(t, err)
-	_, err = b.Init(newMockClient)
-	require.NoError(t, err)
-	instance = b
-	t.Cleanup(func() { instance = shared })
+	b := newTestBroker(t)
 
 	payloads := make(chan []byte, 2)
 	b.cl.Subscribe("eda/request", 1, func(c mqtt.Client, m mqtt.Message) { payloads <- m.Payload() })

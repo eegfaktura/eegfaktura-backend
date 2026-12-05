@@ -16,11 +16,11 @@ import (
 
 func TestRegistrationForParticipation(t *testing.T) {
 
-	broker, _ := Broker().Init(newMockClient)
+	broker := newTestBroker(t)
 
 	var currentMsg mqtt.Message
 	var wg sync.WaitGroup
-	broker.(*MessageBroker).cl.Subscribe("eda/request", 1, func(c mqtt.Client, m mqtt.Message) {
+	broker.cl.Subscribe("eda/request", 1, func(c mqtt.Client, m mqtt.Message) {
 		currentMsg = m
 		wg.Done()
 	})
@@ -152,11 +152,11 @@ func TestRegistrationForParticipation(t *testing.T) {
 
 func TestChangePartitionFactor(t *testing.T) {
 
-	broker, _ := Broker().Init(newMockClient)
+	broker := newTestBroker(t)
 
 	var wg sync.WaitGroup
 	wg.Add(1)
-	broker.(*MessageBroker).cl.Subscribe("eda/request", 1, func(c mqtt.Client, m mqtt.Message) {
+	broker.cl.Subscribe("eda/request", 1, func(c mqtt.Client, m mqtt.Message) {
 		var msg model.EbmsMessage
 		require.NoError(t, json.Unmarshal(m.Payload(), &msg))
 		fmt.Printf("M: %+v\n", msg)
