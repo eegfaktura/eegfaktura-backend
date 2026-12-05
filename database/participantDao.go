@@ -623,21 +623,30 @@ func saveParticipant(ctx context.Context, tx *sqlx.Tx, tenant, username string, 
 	}
 
 	participantId := ""
-	sql, _, _ := pgDialect.Insert(TABLE_PARTICIPANT).Rows(registeringParticipant).Returning("id").ToSQL()
-	err := tx.QueryRowContext(ctx, sql).Scan(&participantId)
+	sql, _, err := pgDialect.Insert(TABLE_PARTICIPANT).Rows(registeringParticipant).Returning("id").ToSQL()
+	if err != nil {
+		return model.ErrRegisterParticipant(err)
+	}
+	err = tx.QueryRowContext(ctx, sql).Scan(&participantId)
 	if err != nil {
 		return model.ErrRegisterParticipant(err)
 	}
 
 	extra := map[string]interface{}{"participant_id": participantId}
 
-	sql, _, _ = pgDialect.Insert("base.contactdetail").Rows(toRecord(participant.Contact, extra)).ToSQL()
+	sql, _, err = pgDialect.Insert("base.contactdetail").Rows(toRecord(participant.Contact, extra)).ToSQL()
+	if err != nil {
+		return model.ErrRegisterParticipant(err)
+	}
 	_, err = tx.Exec(sql)
 	if err != nil {
 		return model.ErrRegisterParticipant(err)
 	}
 
-	sql, _, _ = pgDialect.Insert("base.bankaccount").Rows(bankAccountRecord(participant.BankAccount, extra)).ToSQL()
+	sql, _, err = pgDialect.Insert("base.bankaccount").Rows(bankAccountRecord(participant.BankAccount, extra)).ToSQL()
+	if err != nil {
+		return model.ErrRegisterParticipant(err)
+	}
 	_, err = tx.Exec(sql)
 	if err != nil {
 		return model.ErrRegisterParticipant(err)
@@ -750,7 +759,9 @@ func updateParticipantPartial(ctx context.Context, db *sqlx.DB, participantId, n
 		stmt = pgDialect.Update(target.table).Where(where...)
 
 		sql, _, err = stmt.Set(updateValues).ToSQL()
-
+		if err != nil {
+			return model.ErrUpdateParticipant(err)
+		}
 	} else if len(names) == 1 {
 		var result model.EegParticipantBase
 		fields[names[0]] = value
@@ -766,6 +777,9 @@ func updateParticipantPartial(ctx context.Context, db *sqlx.DB, participantId, n
 
 		sql, _, err = pgDialect.Update("base.participant").Set(updateValues).
 			Where(goqu.Ex{"id": goqu.V(participantId)}).ToSQL()
+		if err != nil {
+			return model.ErrUpdateParticipant(err)
+		}
 	} else {
 		return model.ErrUpdateParticipant(errors.New(fmt.Sprintf("Can not update structure of %s", name)))
 	}
@@ -810,7 +824,10 @@ func insertParticipantPartial(ctx context.Context, db *sqlx.DB, participantId, n
 			insertValues = target.prepareInsert(insertValues)
 		}
 		stmt = pgDialect.Insert(target.table).Rows(insertValues)
-		sql, _, _ = stmt.ToSQL()
+		sql, _, err = stmt.ToSQL()
+		if err != nil {
+			return model.ErrInsertParticipant(err)
+		}
 	} else {
 		return model.ErrInsertParticipant(errors.New(fmt.Sprintf("Can not update structure of %s", name)))
 	}

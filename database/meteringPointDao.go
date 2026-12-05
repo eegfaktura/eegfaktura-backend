@@ -1239,12 +1239,15 @@ func findMeteringPointsActivePeriod(ctx context.Context, db *sqlx.DB, tenant str
 		goqu.C("activesince").Lte(civil.DateOf(time.UnixMilli(inactiveSince))),
 		goqu.C("tenant").Eq(tenant))
 
-	stmt, _, _ := pgDialect.From(subStmt.As("a")).Select("metering_point_id").
+	stmt, _, err := pgDialect.From(subStmt.As("a")).Select("metering_point_id").
 		Where(goqu.I("inactivesince").Gte(civil.DateOf(time.UnixMilli(activeSince)))).
 		ToSQL()
+	if err != nil {
+		return nil, err
+	}
 
 	mIds := []string{}
-	err := db.Select(&mIds, stmt)
+	err = db.SelectContext(ctx, &mIds, stmt)
 	if err != nil {
 		log.WithContext(ctx).WithField("tenant", tenant).WithError(err).Error("SQL statement failed")
 		return nil, err
