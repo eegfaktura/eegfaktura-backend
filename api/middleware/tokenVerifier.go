@@ -99,7 +99,7 @@ func GQLProtect(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		superuser := hasRole(claims.RealmAccess.Roles, "superuser")
+		superuser := IsSuperuser(claims.RealmAccess.Roles)
 
 		// put it in context
 		ctx := context.WithValue(r.Context(), tenantCtxKey, strings.ToUpper(tenant))
@@ -144,7 +144,7 @@ func requestTenant(r *http.Request, claims *PlatformClaims) (string, bool) {
 	if len(tenant) == 0 {
 		tenant = r.Header.Get("X-Tenant")
 	}
-	if !hasRole(claims.RealmAccess.Roles, "superuser") && !contains(claims.Tenants, tenant) {
+	if !IsSuperuser(claims.RealmAccess.Roles) && !contains(claims.Tenants, tenant) {
 		logrus.WithContext(r.Context()).Warn("tenant check failed")
 		return tenant, false
 	}
@@ -165,14 +165,6 @@ func retrieveClaims(r *http.Request) (string, *PlatformClaims, error) {
 
 // ConditionProtect Routes respectively to AccessGroups. Distinguish between admin route and user Route. ToDo: check body for refactoring.
 func ConditionProtect(admin JWTHandlerFunc, user JWTHandlerFunc) http.HandlerFunc {
-	toUpper := func(ss []string) []string {
-		rss := make([]string, len(ss))
-		for i, s := range ss {
-			rss[i] = strings.ToUpper(s)
-		}
-		return rss
-	}
-
 	return func(w http.ResponseWriter, r *http.Request) {
 
 		tenant, claims, err := retrieveClaims(r)
@@ -192,6 +184,14 @@ func ConditionProtect(admin JWTHandlerFunc, user JWTHandlerFunc) http.HandlerFun
 			w.WriteHeader(http.StatusUnauthorized)
 		}
 	}
+}
+
+func toUpper(ss []string) []string {
+	rss := make([]string, len(ss))
+	for i, s := range ss {
+		rss[i] = strings.ToUpper(s)
+	}
+	return rss
 }
 
 func Protect(handler JWTHandlerFunc) http.HandlerFunc {
@@ -271,14 +271,6 @@ func ProtectApi(handler JWTHandlerFunc) http.HandlerFunc {
 }
 
 func verifyRequest(handler JWTHandlerFunc) func(w http.ResponseWriter, r *http.Request) {
-	toUpper := func(ss []string) []string {
-		rss := make([]string, len(ss))
-		for i, s := range ss {
-			rss[i] = strings.ToUpper(s)
-		}
-		return rss
-	}
-
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenant, claims, err := retrieveClaims(r)
 		if err != nil {
