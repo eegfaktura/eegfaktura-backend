@@ -1065,47 +1065,7 @@ func findMeteringByIds(ctx context.Context, db *sqlx.DB, tenant string, meterIds
 }
 
 func findAllMeteringByTenant(ctx context.Context, tx *sqlx.DB, tenant, participantId string, meterIds []string) ([]*model.MeteringPoint, error) {
-	var m []*model.MeteringPoint
-
-	stateStmt := pgDialect.From(TABLE_METERINGPOINT).
-		Select(
-			goqu.C("activesince"),
-			goqu.C("inactivesince"),
-			goqu.C("flag"),
-			goqu.C("metering_point_id").As("mid"),
-			goqu.C("tenant").As("mid_tenant"),
-			goqu.C("participant_id").As("mid_pid"))
-
-	partFactStmt := pgDialect.From(TABLE_PARTITION_FACT_VIEW).
-		Select(
-			goqu.C("partFact"),
-			goqu.C("metering_point_id").As("mpfmid"),
-			goqu.C("participant_id").As("mpfpid"),
-			goqu.C("tenant").As("mpf_tenant"))
-
-	stmt, _, err := pgDialect.From(TABLE_METERINGPOINT, stateStmt.As("state"), partFactStmt.As("mpfpF2")).Select(&model.MeteringPoint{}).
-		Where(
-			goqu.C("metering_point_id").In(meterIds),
-			goqu.C("tenant").Eq(tenant),
-			goqu.C("mid_tenant").Eq(tenant),
-			goqu.C("mpf_tenant").Eq(tenant),
-			goqu.C("participant_id").Eq(participantId),
-			goqu.C("mid").Eq(goqu.C("metering_point_id")),
-			// per member: after an owner change the number has a second entry (support ticket 66110076)
-			goqu.C("mid_pid").Eq(goqu.C("participant_id")),
-			goqu.C("mpfmid").Eq(goqu.C("metering_point_id")),
-			goqu.C("mpfpid").Eq(goqu.C("participant_id")),
-		).ToSQL()
-
-	if err != nil {
-		return nil, model.ErrFindMeter(err)
-	}
-	err = tx.SelectContext(ctx, &m, stmt)
-	if err != nil {
-		log.WithContext(ctx).WithError(err).WithField("SQL", "SELECT").Error("SQL statement failed")
-		return nil, model.ErrFindMeter(err)
-	}
-	return m, nil
+	return selectMeteringPoints(ctx, tx, tenant, meterIds, meterFilter{participantId: &participantId})
 }
 
 func findMeteringById(ctx context.Context, tx *sqlx.DB, tenant string, meterId string) (*model.MeteringPoint, error) {
@@ -1143,11 +1103,29 @@ func findAssignedMetering(ctx context.Context, db *sqlx.DB, tenant string, meter
 }
 
 func findMeteringByIdAndState(ctx context.Context, db *sqlx.DB, tenant string, meterIds []string, status *model.StatusType) ([]*model.MeteringPoint, error) {
-	var m []*model.MeteringPoint
-
 	if len(meterIds) == 0 {
-		return m, fmt.Errorf("no metering points found for tenant %s", tenant)
+		return nil, fmt.Errorf("no metering points found for tenant %s", tenant)
 	}
+	// a status asks for the entry that is current (assigned) with that status; without one every entry matches
+	return selectMeteringPoints(ctx, db, tenant, meterIds, meterFilter{status: status, assigned: status != nil})
+}
+
+func findAssignedMeteringById(ctx context.Context, db *sqlx.DB, tenant string, meterIds []string) ([]*model.MeteringPoint, error) {
+	return selectMeteringPoints(ctx, db, tenant, meterIds, meterFilter{assigned: true})
+}
+
+// meterFilter narrows selectMeteringPoints: a member, a status of the metering point, only the current (assigned)
+// entry of a number. After an owner change a number has a second, moved entry (support ticket 66110076).
+type meterFilter struct {
+	participantId *string
+	status        *model.StatusType
+	assigned      bool
+}
+
+// selectMeteringPoints reads metering points of a tenant with the state of their entry and the current partition
+// factor; every entry is joined with its own state and factor (per member, not the other owner's).
+func selectMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string, meterIds []string, f meterFilter) ([]*model.MeteringPoint, error) {
+	var m []*model.MeteringPoint
 
 	stateStmt := pgDialect.From(TABLE_METERINGPOINT).
 		Select(
@@ -1173,57 +1151,14 @@ func findMeteringByIdAndState(ctx context.Context, db *sqlx.DB, tenant string, m
 		"mpfmid":            goqu.C("metering_point_id"),
 		"mpfpid":            goqu.C("participant_id"),
 	}
-	if status != nil {
-		whereClause["status"] = *status
+	if f.participantId != nil {
+		whereClause["participant_id"] = *f.participantId
+	}
+	if f.status != nil {
+		whereClause["status"] = *f.status
+	}
+	if f.assigned {
 		whereClause["state.flag"] = model.F_ASSIGNED
-	}
-
-	stmt, _, err := pgDialect.From(TABLE_METERINGPOINT, stateStmt.As("state"), partFactStmt.As("mpfpF3")).Select(&model.MeteringPoint{}).
-		Where(whereClause).
-		ToSQL()
-
-	if err != nil {
-		log.WithContext(ctx).WithError(err).WithField("tenant", tenant).Error("SQL statement failed")
-		return nil, model.ErrFindMeter(err)
-	}
-
-	err = db.SelectContext(ctx, &m, stmt)
-	if err != nil {
-		log.WithContext(ctx).WithError(err).WithField("SQL", "SELECT").Error("SQL statement failed")
-		return nil, model.ErrFindMeter(err)
-	}
-	return m, nil
-}
-
-func findAssignedMeteringById(ctx context.Context, db *sqlx.DB, tenant string, meterIds []string) ([]*model.MeteringPoint, error) {
-	var m []*model.MeteringPoint
-
-	stateStmt := pgDialect.From(TABLE_METERINGPOINT).
-		Select(
-			goqu.C("activesince"),
-			goqu.C("inactivesince"),
-			goqu.C("flag"),
-			goqu.C("metering_point_id").As("mid"),
-			goqu.C("participant_id").As("mid_pid")).
-		Where(goqu.C("tenant").Eq(tenant))
-
-	partFactStmt := pgDialect.From(TABLE_PARTITION_FACT_VIEW).
-		Select(
-			goqu.C("partFact"),
-			goqu.C("metering_point_id").As("mpfmid"),
-			goqu.C("participant_id").As("mpfpid")).
-		Where(goqu.C("tenant").Eq(tenant))
-
-	whereClause := goqu.Ex{
-		"metering_point_id": goqu.Op{"in": meterIds},
-		"tenant":            tenant,
-		"mid":               goqu.C("metering_point_id"),
-		// the entry's own state: after an owner change the moved entry (flag 0) would otherwise match the
-		// current entry's state and the lookup returned two rows (support ticket 66110076)
-		"mid_pid":    goqu.C("participant_id"),
-		"mpfmid":     goqu.C("metering_point_id"),
-		"mpfpid":     goqu.C("participant_id"),
-		"state.flag": model.F_ASSIGNED,
 	}
 
 	stmt, _, err := pgDialect.From(TABLE_METERINGPOINT, stateStmt.As("state"), partFactStmt.As("mpfpF3")).Select(&model.MeteringPoint{}).
