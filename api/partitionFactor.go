@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"at.ourproject/vfeeg-backend/database"
 	"at.ourproject/vfeeg-backend/model"
+	mqttclient "at.ourproject/vfeeg-backend/mqtt"
+	log "github.com/sirupsen/logrus"
 )
 
 // assertPartitionFactorMeters checks that every metering point of a partition factor
@@ -51,4 +54,32 @@ func assertPartitionFactorMeters(ctx context.Context, db database.Database, tena
 		m.GridOperatorId = stored[m.MeteringPoint].GridOperatorId
 	}
 	return nil
+}
+
+// sendPartitionFactorChange is the common end of the two partition factor endpoints: it checks the metering points
+// (assertPartitionFactorMeters), sends the change to the market partner of an online community and answers okStatus;
+// an offline community gets 404.
+func sendPartitionFactorChange(w http.ResponseWriter, r *http.Request, db database.Database, tenant string, meters []*model.ChangePartitionFactorRequest, okStatus int) {
+	if err := assertPartitionFactorMeters(r.Context(), db, tenant, meters); err != nil {
+		respondWith(r.Context(), w, http.StatusBadRequest, tenant, err)
+		return
+	}
+
+	eeg, err := db.GetEegById(r.Context(), tenant)
+	if err != nil {
+		respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrGetEeg(err))
+		return
+	}
+
+	if !eeg.Online {
+		log.WithContext(r.Context()).WithField("tenant", tenant).Warnf("Offline EEG want to change partitions of %d metering point(s)", len(meters))
+		respondWithStatus(w, http.StatusNotFound)
+		return
+	}
+	if err = mqttclient.ChangePartitionFactor(eeg, meters); err != nil {
+		log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Errorf("failed to request metering point PRTFACT for %d metering point(s)", len(meters))
+		respondWith(r.Context(), w, http.StatusInternalServerError, tenant, err)
+		return
+	}
+	respondWithStatus(w, okStatus)
 }

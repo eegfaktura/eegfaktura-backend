@@ -880,29 +880,7 @@ func (h *MeteringHandler) requestChangePartitionFactor() middleware.JWTHandlerFu
 			return
 		}
 
-		if err = assertPartitionFactorMeters(r.Context(), h.db, tenant, request.MeteringPoints); err != nil {
-			respondWith(r.Context(), w, http.StatusBadRequest, tenant, err)
-			return
-		}
-
-		eeg, err := h.db.GetEegById(r.Context(), tenant)
-		if err != nil {
-			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrGetEeg(err))
-			return
-		}
-
-		if eeg.Online {
-			if err = mqttclient.ChangePartitionFactor(eeg, request.MeteringPoints); err != nil {
-				log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Errorf("failed to request metering point PRTFACT for %d metering point(s)", len(request.MeteringPoints))
-				respondWith(r.Context(), w, http.StatusInternalServerError, tenant, err)
-				return
-			}
-		} else {
-			log.WithContext(r.Context()).WithField("tenant", tenant).Warnf("Offline EEG want to change partitions of %d metering point(s)", len(request.MeteringPoints))
-			respondWithStatus(w, http.StatusNotFound)
-			return
-		}
-		respondWithStatus(w, http.StatusNoContent)
+		sendPartitionFactorChange(w, r, h.db, tenant, request.MeteringPoints, http.StatusNoContent)
 	}
 }
 
