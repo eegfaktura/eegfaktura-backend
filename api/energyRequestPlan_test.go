@@ -6,6 +6,7 @@ import (
 
 	"at.ourproject/vfeeg-backend/energyrequest"
 	"at.ourproject/vfeeg-backend/model"
+	"at.ourproject/vfeeg-backend/util"
 	"github.com/jjeffery/civil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,7 +17,7 @@ func day(y int, m time.Month, d int) int64 {
 }
 
 func endOfDay(y int, m time.Month, d int) int64 {
-	return time.Date(y, m, d, 23, 45, 0, 0, time.Local).UnixMilli()
+	return util.TruncateToEndOfDay(time.Date(y, m, d, 0, 0, 0, 0, time.Local)).UnixMilli()
 }
 
 func planMeter(id string, status model.StatusType, flag model.ProcessFlag, since, until civil.NullDate) *model.MeteringPoint {
