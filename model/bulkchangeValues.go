@@ -193,9 +193,9 @@ func (e *bulkEvaluator) text(v null.String) string {
 		switch t := bulkNormRef(v.String); {
 		case bulkIsEmpty(v):
 			return "nicht gewählt"
-		case t == "NONE":
+		case t == DebitNone:
 			return "Kein SEPA"
-		case t == "CORE" || t == "B2B":
+		case IsDirectDebit(t):
 			return t
 		}
 		return v.String

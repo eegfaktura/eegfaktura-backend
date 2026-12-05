@@ -9,10 +9,7 @@ import (
 
 // Uniqueness of the mandate reference (Fachliche Logik 6, F2/H4) and the hints H1–H10, L1–L3 (Fachliche Logik 8).
 
-func isDirectDebit(v null.String) bool {
-	t := bulkNormRef(v.String)
-	return t == "CORE" || t == "B2B"
-}
+func isDirectDebit(v null.String) bool { return IsDirectDebit(v.String) }
 
 // effectiveRef is the reference billing takes: the stored one, the member number only for NULL.
 func effectiveRef(ref, number null.String) string {
@@ -107,7 +104,7 @@ func (e *bulkEvaluator) hints(r *BulkRow) []string {
 			k := bulkNormRef(ref)
 			add(debit && !isDirectDebit(m.DebitType) && k != "" &&
 				(!ValidMandateReference(ref) || e.taken(k, e.refCounts)), "H4")
-			add(bulkNormRef(e.postDebit(r).String) == "B2B" && strings.EqualFold(strings.TrimSpace(m.BusinessRole), "EEG_PRIVATE"), "H5")
+			add(bulkNormRef(e.postDebit(r).String) == DebitB2B && strings.EqualFold(strings.TrimSpace(m.BusinessRole), "EEG_PRIVATE"), "H5")
 		}
 		add(f == BulkMandateReference && debit && bulkNormRef(effectiveRef(m.MandateRef, m.Number)) != bulkNormRef(ref), "H6")
 		// a blank in the reference the run writes or makes effective: allowed, but not every bank takes it
@@ -146,7 +143,7 @@ func (e *bulkEvaluator) joiningFeeVatUnusual(t *BulkTariff) bool {
 func (e *bulkEvaluator) runHints() []string {
 	var h []string
 	r, eeg := e.rule, e.s.Eeg
-	if r.Field == BulkDebitType && r.Action == BulkSet && (r.Value == "CORE" || r.Value == "B2B") {
+	if r.Field == BulkDebitType && r.Action == BulkSet && (r.Value == DebitCore || r.Value == DebitB2B) {
 		if !eeg.HasIban || !eeg.HasBic {
 			h = append(h, "L1")
 		}
