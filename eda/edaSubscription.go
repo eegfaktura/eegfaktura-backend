@@ -162,19 +162,12 @@ func getSubsriptions(ctx context.Context) []model.Subscriptions {
 func protocolCrMsgHandler(ctx context.Context, msg model.SubscribeMessage) {
 	logrus.WithField("tenant", msg.Tenant).Printf("Handle Subscriptions: %+v-%v", msg.Protocol, msg.MessageCode)
 
-	db, err := database.GetDB(ctx)
-	if err != nil {
-		logrus.WithField("tenant", msg.Tenant).Error(err)
+	db, ok := inboundDB(ctx, msg, "crmsg")
+	if !ok {
 		return
 	}
-
-	if !forReceivingRc(ctx, db, msg, "crmsg") {
-		return
-	}
-
-	eeg, err := db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
-	if err != nil {
-		logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+	eeg, ok := inboundEeg(ctx, db, msg)
+	if !ok {
 		return
 	}
 
@@ -201,19 +194,12 @@ func protocolCrReqPtHandler(ctx context.Context, msg model.SubscribeMessage) {
 		return
 	}
 
-	db, err := database.GetDB(ctx)
-	if err != nil {
-		logrus.WithField("tenant", msg.Tenant).Error(err)
+	db, ok := inboundDB(ctx, msg, "energyrequest")
+	if !ok {
 		return
 	}
-
-	if !forReceivingRc(ctx, db, msg, "energyrequest") {
-		return
-	}
-
-	eeg, err := db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
-	if err != nil {
-		logrus.WithField("error", err.Error()).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+	eeg, ok := inboundEeg(ctx, db, msg)
+	if !ok {
 		return
 	}
 
@@ -345,24 +331,19 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 		return
 	}
 
-	db, err := database.GetDB(ctx)
-	if err != nil {
-		logrus.WithField("tenant", msg.Tenant).Error(err)
-		return
-	}
-
-	if !forReceivingRc(ctx, db, msg, "registration") {
+	db, ok := inboundDB(ctx, msg, "registration")
+	if !ok {
 		return
 	}
 	checked = true
 
-	eeg, err := db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
-	if err != nil {
-		logrus.WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+	eeg, ok := inboundEeg(ctx, db, msg)
+	if !ok {
 		return
 	}
 
 	if len(meters) > 0 && len(status) > 0 {
+		var err error
 		switch status {
 		case model.RESTORE:
 			if err = db.RestoreMeteringPointProcessState(ctx, eeg.Id, meters[0]); err != nil {
@@ -420,7 +401,7 @@ func protocolCmRevImpHandler(ctx context.Context, msg model.SubscribeMessage) {
 		// is until the grid operator answers (platform#238); notification and history only
 		eeg, err = db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
 		if err != nil {
-			logrus.WithField("tenant", msg.Tenant).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+			logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
 			return
 		}
 
@@ -435,7 +416,7 @@ func protocolCmRevImpHandler(ctx context.Context, msg model.SubscribeMessage) {
 		// persisted as a notification (see below) and stays visible to the user.
 		eeg, err = db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
 		if err != nil {
-			logrus.WithField("tenant", msg.Tenant).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+			logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
 			return
 		}
 		inactiveSince, mail, ok := revokeAfterAnswer(ctx, db, eeg.Id, msg, meters)
@@ -479,7 +460,7 @@ func protocolCmRevImpHandler(ctx context.Context, msg model.SubscribeMessage) {
 		// fetch the EEG for every answer, so answers without code 176 reach the history as well
 		eeg, err = db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
 		if err != nil {
-			logrus.WithField("tenant", msg.Tenant).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+			logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
 			return
 		}
 		// only code 176 (consent ended) revokes and notifies; other answers go to the history only
@@ -542,19 +523,12 @@ func protocolEcPrtChangeHandler(ctx context.Context, msg model.SubscribeMessage)
 		return
 	}
 
-	db, err := database.GetDB(ctx)
-	if err != nil {
-		logrus.Error(err)
+	db, ok := inboundDB(ctx, msg, "partfact")
+	if !ok {
 		return
 	}
-
-	if !forReceivingRc(ctx, db, msg, "partfact") {
-		return
-	}
-
-	eeg, err := db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
-	if err != nil {
-		logrus.Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+	eeg, ok := inboundEeg(ctx, db, msg)
+	if !ok {
 		return
 	}
 
@@ -595,7 +569,7 @@ func protocolEcPodListHandler(ctx context.Context, msg model.SubscribeMessage) {
 
 		eeg, err := zpListEeg(ctx, db, msg.Payload.EcId)
 		if err != nil {
-			logrus.Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+			logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
 			return
 		}
 		historyTenant = eeg.Id
@@ -650,6 +624,30 @@ func protocolEcPodListHandler(ctx context.Context, msg model.SubscribeMessage) {
 		return
 	}
 	_ = db.SaveHistory(historyTenant, msg.MessageCode, msg.Payload.ConversationId, "ADMIN", "IN", msg.Protocol, msg.Payload)
+}
+
+// inboundDB opens the database for an inbound message and checks its community id against the receiving RC number
+// (forReceivingRc); false when the message is to be dropped.
+func inboundDB(ctx context.Context, msg model.SubscribeMessage, process string) (database.Database, bool) {
+	db, err := database.GetDB(ctx)
+	if err != nil {
+		logrus.WithField("tenant", msg.Tenant).Error(err)
+		return nil, false
+	}
+	if !forReceivingRc(ctx, db, msg, process) {
+		return nil, false
+	}
+	return db, true
+}
+
+// inboundEeg finds the community an inbound message is for (by its community id, within a GEA by its metering points).
+func inboundEeg(ctx context.Context, db database.Database, msg model.SubscribeMessage) (*model.Eeg, bool) {
+	eeg, err := db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
+	if err != nil {
+		logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+		return nil, false
+	}
+	return eeg, true
 }
 
 // forReceivingRc: an inbound message is processed only for a community id of the RC number it came in for (msg.Tenant,
