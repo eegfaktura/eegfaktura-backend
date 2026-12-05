@@ -241,6 +241,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 	// that passed the receiving RC number check
 	var queueMails func()
 	checked := false
+	var db database.Database // set once the message passed the receiving RC number check (checked)
 	defer func() {
 		if checked && queueMails != nil {
 			queueMails()
@@ -264,7 +265,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 			consentId = completeMeters[0].consentId
 			status = model.ACTIVE
 			queueMails = func() {
-				if err := meteringPointPerformAnswerMsg(ctx, sendActivationMail, msg.Payload.EcId, meters, "Dein Zählpunkt ist aktiv", "zp-complete-mail-template.toml"); err != nil {
+				if err := meteringPointPerformAnswerMsg(ctx, db, sendActivationMail, msg.Payload.EcId, meters, "Dein Zählpunkt ist aktiv", "zp-complete-mail-template.toml"); err != nil {
 					logrus.WithField("tenant", msg.Tenant).Errorf("complete mail message for %+v return with error. %v", meters, err.Error())
 				}
 			}
@@ -310,7 +311,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 				status = model.PENDING
 				// one code per metering point of the message, one pass over all of them (261031-mm4)
 				queueMails = func() {
-					if err := meteringPointPerformAnswerMsg(ctx, sendActivationMail, msg.Payload.EcId, meters, "Aktivierung im Serviceportal", "activation-mail-template.toml"); err != nil {
+					if err := meteringPointPerformAnswerMsg(ctx, db, sendActivationMail, msg.Payload.EcId, meters, "Aktivierung im Serviceportal", "activation-mail-template.toml"); err != nil {
 						logrus.WithField("tenant", msg.Tenant).Errorf("Perform Answer Message %+v. %v", meters, err.Error())
 					}
 				}
@@ -331,8 +332,8 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 		return
 	}
 
-	db, ok := inboundDB(ctx, msg, "registration")
-	if !ok {
+	var ok bool
+	if db, ok = inboundDB(ctx, msg, "registration"); !ok {
 		return
 	}
 	checked = true
@@ -764,13 +765,7 @@ func messageMeters(p *model.EbmsMessage) []string {
 	return meters
 }
 
-func meteringPointPerformAnswerMsg(ctx context.Context, sendMail services.SendMailFunc, ecId string, meterId []string, subject, templateConfigName string) error {
-
-	db, err := database.GetDB(context.Background())
-	if err != nil {
-		return err
-	}
-
+func meteringPointPerformAnswerMsg(ctx context.Context, db database.Database, sendMail services.SendMailFunc, ecId string, meterId []string, subject, templateConfigName string) error {
 	eeg, err := db.GetEegByEcIdAndMeters(ctx, ecId, meterId)
 	if err != nil {
 		return err
