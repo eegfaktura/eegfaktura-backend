@@ -315,16 +315,25 @@ func enforceContactEmail(participant *model.EegParticipant) error {
 	if !participant.Contact.Email.Valid {
 		return nil
 	}
-	normalized, err := model.ValidateEmailList(participant.Contact.Email.String)
+	email, err := validatedEmail(participant.Contact.Email.String)
 	if err != nil {
 		return err
 	}
-	if normalized == "" {
-		participant.Contact.Email = null.String{}
-	} else {
-		participant.Contact.Email = null.StringFrom(normalized)
-	}
+	participant.Contact.Email = email
 	return nil
+}
+
+// validatedEmail checks an address list against the shared address rule (model.ValidateEmailList) and returns it
+// normalized; NULL when nothing is left after trimming.
+func validatedEmail(raw string) (null.String, error) {
+	normalized, err := model.ValidateEmailList(raw)
+	if err != nil {
+		return null.String{}, err
+	}
+	if normalized == "" {
+		return null.String{}, nil
+	}
+	return null.StringFrom(normalized), nil
 }
 
 // enforceAddressTypes stamps the row discriminator server-side. base.address
@@ -673,15 +682,15 @@ func updateParticipantPartial(ctx context.Context, db *sqlx.DB, participantId, n
 	// store NULL when empty after trimming).
 	if name == "contact.email" {
 		if s, ok := value.(string); ok {
-			normalized, err := model.ValidateEmailList(s)
+			email, err := validatedEmail(s)
 			if err != nil {
 				// the caller gets the reason (code 1110), as the full update does
 				return model.ErrInvalidParticipantEmail(err)
 			}
-			if normalized == "" {
-				value = nil
+			if email.Valid {
+				value = email.String
 			} else {
-				value = normalized
+				value = nil
 			}
 		}
 	}
