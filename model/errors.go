@@ -14,6 +14,11 @@ func (r *VfeegError) Error() string {
 	return r.Err.Error()
 }
 
+// Unwrap gives errors.Is and errors.As the wrapped error. errors.As(err, &ve) still finds the outermost VfeegError.
+func (r *VfeegError) Unwrap() error {
+	return r.Err
+}
+
 func Wrap(err error, code int) *VfeegError {
 	return &VfeegError{
 		Code: code,
@@ -29,6 +34,38 @@ func PartialWrap(code int) func(err error) *VfeegError {
 		}
 	}
 }
+
+// HasCode tells whether the outermost VfeegError of err has the code (a VfeegError wrapped in another one is not
+// looked at).
+func HasCode(err error, code int) bool {
+	var ve *VfeegError
+	return errors.As(err, &ve) && ve.Code == code
+}
+
+// Codes that handlers compare or answer without a VfeegError.
+const (
+	// Settlement interval change (api/settlementInterval.go): invalid request (400), the interval is already set
+	// (400), refused by the billing state (409), database failure (500).
+	CodeSettlementIntervalInvalid   = 1060
+	CodeSettlementIntervalUnchanged = 1061
+	CodeSettlementIntervalRefused   = 1062
+	CodeSettlementIntervalFailed    = 1063
+
+	// The community (base.eeg) of the tenant does not exist.
+	CodeEegNotFound = 1001
+
+	CodeTariffLocked = 4003
+
+	CodeBulkRule           = 6100
+	CodeBulkDuplicateItem  = 6101
+	CodeBulkStalePreview   = 6102
+	CodeBulkUnknownTenant  = 6103
+	CodeBulkLocked         = 6104
+	CodeBulkChange         = 6105
+	CodeBulkNoUser         = 6106
+	CodeBulkTooLarge       = 6107
+	CodeBulkOutcomeUnknown = 6108
+)
 
 var ErrParseJson = PartialWrap(2000)
 
@@ -132,28 +169,28 @@ var ErrUpdateTariff = PartialWrap(4001)
 var ErrTariffUtilized = PartialWrap(4002)
 
 // Archiving a tariff waited too long for a running bulk change of the community (409).
-var ErrTariffLocked = PartialWrap(4003)
+var ErrTariffLocked = PartialWrap(CodeTariffLocked)
 
 // Bulk change of the support (konzept-massenaenderungen.md): rule outside the matrix or no hits (400), a hit twice
 // in the apply request (400), a hit that is not (or no longer) in the community (400 "preview outdated"), unknown
 // community (404), another bulk change or a tariff archive of the community or creditor id is running (409),
 // database failure (500).
-var ErrBulkRule = PartialWrap(6100)
-var ErrBulkDuplicateItem = PartialWrap(6101)
-var ErrBulkStalePreview = PartialWrap(6102)
-var ErrBulkUnknownTenant = PartialWrap(6103)
-var ErrBulkLocked = PartialWrap(6104)
-var ErrBulkChange = PartialWrap(6105)
+var ErrBulkRule = PartialWrap(CodeBulkRule)
+var ErrBulkDuplicateItem = PartialWrap(CodeBulkDuplicateItem)
+var ErrBulkStalePreview = PartialWrap(CodeBulkStalePreview)
+var ErrBulkUnknownTenant = PartialWrap(CodeBulkUnknownTenant)
+var ErrBulkLocked = PartialWrap(CodeBulkLocked)
+var ErrBulkChange = PartialWrap(CodeBulkChange)
 
 // The token has no user name: apply would leave "last modified by" empty (403).
-var ErrBulkNoUser = PartialWrap(6106)
+var ErrBulkNoUser = PartialWrap(CodeBulkNoUser)
 
 // The request body is larger than the limit of the bulk change routes (413).
-var ErrBulkTooLarge = PartialWrap(6107)
+var ErrBulkTooLarge = PartialWrap(CodeBulkTooLarge)
 
 // The COMMIT of a bulk apply failed: whether the change took effect is not known (500). 6105 means "nothing
 // changed".
-var ErrBulkOutcomeUnknown = PartialWrap(6108)
+var ErrBulkOutcomeUnknown = PartialWrap(CodeBulkOutcomeUnknown)
 
 var ErrGetUser = PartialWrap(9000)
 

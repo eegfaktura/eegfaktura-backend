@@ -107,7 +107,20 @@ func ValidMandateReference(ref string) bool {
 	return sepaMandateIdRe.MatchString(ref)
 }
 
-var bulkDebitTypes = map[string]bool{"CORE": true, "B2B": true, "NONE": true}
+// The debit types (sepa_direct_debit): CORE and B2B are direct debits, NONE ("Kein SEPA") is not.
+const (
+	DebitCore = "CORE"
+	DebitB2B  = "B2B"
+	DebitNone = "NONE"
+)
+
+// IsDirectDebit tells whether the debit type (trimmed, in any case) is a direct debit: CORE or B2B.
+func IsDirectDebit(debitType string) bool {
+	t := strings.ToUpper(strings.TrimSpace(debitType))
+	return t == DebitCore || t == DebitB2B
+}
+
+var bulkDebitTypes = map[string]bool{DebitCore: true, DebitB2B: true, DebitNone: true}
 
 func errBulkRule(format string, args ...interface{}) error {
 	return ErrBulkRule(fmt.Errorf("Regel ungültig: "+format, args...))

@@ -1,6 +1,8 @@
 package database
 
 import (
+	"at.ourproject/vfeeg-backend/logging/logcapture"
+	"at.ourproject/vfeeg-backend/logging/logtest"
 	"at.ourproject/vfeeg-backend/model"
 	"context"
 	"encoding/json"
@@ -34,9 +36,17 @@ func TestFetchEdaHistory(t *testing.T) {
 // backend 261128-mm5: a message json.Marshal cannot write was dropped without an error; nothing may be written.
 func TestSaveHistoryReturnsMarshalError(t *testing.T) {
 	mDB, mock := newMockDatabase(t)
+	buf := logcapture.JSON(t)
 	err := mDB.SaveHistory("RC100298", model.EBMS_ONLINE_REG_APPROVAL, "conv-a", "ADMIN", "IN", "EC_REQ_ONL", make(chan int))
 	require.Error(t, err)
 	require.NoError(t, mock.ExpectationsWereMet())
+
+	// backend 261205-mm1: the conversationId, the one value that finds the entry, is written
+	lines := logtest.Lines(t, buf)
+	require.Len(t, lines, 1, buf.String())
+	require.Equal(t, "error", lines[0]["log.level"])
+	require.Equal(t, "conv-a", lines[0]["conversationId"])
+	require.Equal(t, "RC100298", lines[0]["tenant.id"])
 }
 
 // backend 261128-mm4: a message that is no JSON object (the column is json, so it is valid JSON) made fetchEdaHistory
@@ -50,8 +60,16 @@ func TestFetchEdaHistorySkipsBrokenMessage(t *testing.T) {
 	}
 	mock.ExpectQuery("SELECT (.+) FROM \"base\".\"processhistory\" WHERE (.+)").WillReturnRows(rows)
 
+	buf := logcapture.JSON(t)
 	res, err := mDB.FetchEdaHistory(context.Background(), "RC100298", "EC_REQ_ONL", 0, time.Now().UnixMilli(), 0)
 	require.NoError(t, err)
+	// backend 261205-mm1: each skipped row is logged with its conversationId
+	var skipped []any
+	for _, l := range logtest.Lines(t, buf) {
+		require.Equal(t, "warn", l["log.level"], buf.String())
+		skipped = append(skipped, l["conversationId"])
+	}
+	require.ElementsMatch(t, []any{"conv-x", "conv-n", "conv-z"}, skipped)
 	raw, err := json.Marshal(res)
 	require.NoError(t, err)
 	var out struct {

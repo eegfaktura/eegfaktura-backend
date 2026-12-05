@@ -397,12 +397,8 @@ func meterExistsErr() error {
 }
 
 // isMeterKeyViolation: the insert hit the primary key of base.meteringpoint (a second request at the same time
-// passed the check before the first committed). VfeegError has no Unwrap, so the wrapped error is looked at directly.
+// passed the check before the first committed).
 func isMeterKeyViolation(err error) bool {
-	var ve *model.VfeegError
-	if errors.As(err, &ve) {
-		err = ve.Err
-	}
 	var pqErr *pq.Error
 	return errors.As(err, &pqErr) && pqErr.Code == "23505" && strings.EqualFold(pqErr.Constraint, "meteringpointpk")
 }
@@ -704,9 +700,9 @@ func activeParticipation() exp.Expression {
 	return goqu.C("status").Eq(string(model.S_ACTIVE))
 }
 
-// MeteringPointsSetStatus The MeteringPointSetStatus method handles only ECON or ECOF messages.
-// It requires that only one metering point of a community is assigned (flag == 1). gridOperatorDate: the date is the
-// grid operator's (ActivateMeteringPointsByGridOperator).
+// meteringPointsSetStatus sets the process state (and status code, consent id, active since) of the assigned entries
+// (flag == 1) of the metering points of the tenant: for the EDA answers and the admin's status update.
+// gridOperatorDate: the date is the grid operator's (ActivateMeteringPointsByGridOperator).
 func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, processState model.ProcessStatusType, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string, gridOperatorDate bool) error {
 
 	// setStatus In case of the ABSCHLUSS message is received before the APPROVED message the processtatus should remain in ACTIVE mode.
@@ -765,7 +761,7 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 	if activeSince != nil {
 		keep := goqu.COALESCE(goqu.C("activesince"), *activeSince)
 		updateRecord["activesince"] = keep
-		if processState == model.ACTIVE && gridOperatorDate {
+		if gridOperatorDate { // only with ACTIVE (ActivateMeteringPointsByGridOperator)
 			// first activation of the entry (it was never active, status INIT is never set again): the date of the
 			// grid operator replaces a provisional one (platform#272); a re-activation (INACTIVE) keeps the first.
 			// The admin's PROCESSSTATUS update keeps an existing date as before.

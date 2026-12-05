@@ -372,7 +372,7 @@ func Test_RegisterMeteringPoint_existingAtParticipant(t *testing.T) {
 }
 
 // platform#247: two requests at the same time both pass the check; the second insert hits the primary key and is
-// answered like the check (review of backend#157: VfeegError has no Unwrap, so this needs its own unwrapping).
+// answered like the check (review of backend#157: the pq.Error is wrapped in a VfeegError).
 func Test_RegisterMeteringPoint_concurrentKeyViolation(t *testing.T) {
 	mDB, mock := newMockDatabase(t)
 	mock.ExpectQuery(`SELECT "tenant" FROM "base"."participant"`).

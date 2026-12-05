@@ -8,6 +8,22 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Changed
+- **Code quality** (code-quality review 2026-12, 261205-mm2): no change of answers or behaviour. Named error codes
+  (`model.Code…`, 1060–1063 now declared) and `model.HasCode` (2); `VfeegError.Unwrap`, every `errors.Is`/`errors.As`
+  caller checked (3); one helper for the answer with the user text (4); one transaction frame for bulk change and
+  bank data preview/apply and a shared first-bank-account join (5); the grid operator date of an activation decided
+  once (6); one helper for the empty IBAN of a new bank account row (7); the debit types as constants with one
+  `model.IsDirectDebit` (8); `mqtt.ReceiverFor` without a pass-through (11); leftovers removed (13). Tests: the eda
+  log tests read the JSON log through the field allow-list instead of the logrus text (1); the bulk lock test waits
+  on an advisory lock instead of a two-second `pg_sleep` window (12). Not done: the three free-text cleaners (9),
+  whose different rules would change results if unified, and the two sources of "today" (10).
+
+### Fixed
+- **Log field `conversationId` kept** (261205-mm1): the process history logs ("History message not serializable",
+  "History message unreadable, entry skipped") carried the conversation id, which the field allow-list dropped; it
+  is on the list now.
+
 ## [1.26.1] – 2026-12-03
 
 ### Fixed

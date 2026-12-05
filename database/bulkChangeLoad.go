@@ -19,15 +19,17 @@ const creditorNormSQL = `upper(regexp_replace(COALESCE(e.creditor_id, ''), '\s',
 
 // The reads of the snapshot (also explained by the load check, bulkChangeLoadCheck_test.go).
 const (
+	// firstBankAccountJoin joins b, the first bank account row by id of each member p of the tenant $1 (the bulk
+	// change and "Bankdaten übernehmen" read the same row)
+	firstBankAccountJoin = `LEFT JOIN (SELECT DISTINCT ON (ba.participant_id) ba.* FROM base.bankaccount ba
+		           JOIN base.participant pp ON pp.id = ba.participant_id AND pp.tenant = $1
+		           ORDER BY ba.participant_id, ba.id) b ON b.participant_id = p.id`
 	bulkMembersSQL = `SELECT p.id::text AS id, p."participantNumber" AS participant_number,
 		to_char(p."participantSince", 'YYYY-MM-DD') AS participant_since, p.firstname, p.lastname,
 		p."businessRole" AS business_role, p."tariffId"::text AS tariff_id, b.id::text AS bank_id,
 		COALESCE(btrim(b.iban), '') <> '' AS has_iban, b.mandate_reference,
 		to_char(b.mandate_date, 'YYYY-MM-DD') AS mandate_date, b.sepa_direct_debit
-		FROM base.participant p
-		LEFT JOIN (SELECT DISTINCT ON (ba.participant_id) ba.* FROM base.bankaccount ba
-		           JOIN base.participant pp ON pp.id = ba.participant_id AND pp.tenant = $1
-		           ORDER BY ba.participant_id, ba.id) b ON b.participant_id = p.id
+		FROM base.participant p ` + firstBankAccountJoin + `
 		WHERE p.tenant = $1
 		ORDER BY p."participantNumber", p.id`
 	bulkMetersSQL = `SELECT m.participant_id::text AS participant_id, m.metering_point_id,

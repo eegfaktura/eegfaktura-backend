@@ -770,9 +770,9 @@ func importDebitType(raw string, row int, firstname, lastname string, importLog 
 	switch v {
 	case "":
 		return null.String{}
-	case "NONE", "KEINSEPA":
-		return null.StringFrom("NONE")
-	case "CORE", "B2B":
+	case model.DebitNone, "KEINSEPA":
+		return null.StringFrom(model.DebitNone)
+	case model.DebitCore, model.DebitB2B:
 		return null.StringFrom(v)
 	}
 	importLog.Messages = append(importLog.Messages, model.NewLogMessage(

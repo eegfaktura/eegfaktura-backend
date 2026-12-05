@@ -13,7 +13,7 @@ import (
 
 var RegistrationForParticipation = func(eeg *model.Eeg, meter *model.MeteringPoint, from *int64) error {
 
-	receiver, err := getReceiverFrom(eeg, meter)
+	receiver, err := ReceiverFor(eeg, meter)
 	if err != nil {
 		return err
 	}
@@ -42,7 +42,7 @@ func sendRegistrationForParticipation(eeg *model.Eeg, meter *model.MeteringPoint
 
 var RequestingEnergyData = func(eeg *model.Eeg, meter *model.MeteringPoint, fromDate, toDate int64) error {
 
-	receiver, err := getReceiverFrom(eeg, meter)
+	receiver, err := ReceiverFor(eeg, meter)
 	if err != nil {
 		return err
 	}
@@ -67,7 +67,7 @@ var RevokeMeteringPoint = func(eeg *model.Eeg, meter *model.MeteringPoint, conse
 		reasonMsg = *reason
 	}
 
-	receiver, err := getReceiverFrom(eeg, meter)
+	receiver, err := ReceiverFor(eeg, meter)
 	if err != nil {
 		return err
 	}
@@ -178,10 +178,11 @@ var ChangePartitionFactor = func(eeg *model.Eeg, meterReq []*model.ChangePartiti
 	return nil
 }
 
-// getReceiverFrom is the grid operator a message about the metering point goes to: with several grid operators
+// ReceiverFor is the grid operator a message about the metering point goes to: with several grid operators
 // possible (BEG, P2P, EVA) the one of the metering point, else, or when the metering point has none, the
-// community's; without either nothing is sent.
-func getReceiverFrom(eeg *model.Eeg, meter *model.MeteringPoint) (string, error) {
+// community's; without either nothing is sent. Callers outside use it to check all metering points before they
+// write or send anything.
+func ReceiverFor(eeg *model.Eeg, meter *model.MeteringPoint) (string, error) {
 	receiver := eeg.GridOperator
 	if meter != nil && model.HasMultipleGridOperators(eeg.Area) && meter.GridOperatorId.String != "" {
 		receiver = meter.GridOperatorId.String
@@ -190,11 +191,6 @@ func getReceiverFrom(eeg *model.Eeg, meter *model.MeteringPoint) (string, error)
 		return "", model.ErrEdaCommunication(errors.New("no Grid Operator specified"))
 	}
 	return strings.ToUpper(receiver), nil
-}
-
-// ReceiverFor is getReceiverFrom for callers that check all metering points before they write or send anything.
-func ReceiverFor(eeg *model.Eeg, meter *model.MeteringPoint) (string, error) {
-	return getReceiverFrom(eeg, meter)
 }
 
 func createEbmsMessage(eeg *model.Eeg, receiver string, code model.EbMsMessageType) model.EbmsMessage {

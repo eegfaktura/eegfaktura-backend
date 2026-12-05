@@ -5,16 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"strings"
 	"sync/atomic"
 	"testing"
 
-	"at.ourproject/vfeeg-backend/logging/logtest"
+	"at.ourproject/vfeeg-backend/logging/logcapture"
 	"at.ourproject/vfeeg-backend/model"
 	mqttclient "at.ourproject/vfeeg-backend/mqtt"
 	"at.ourproject/vfeeg-backend/services"
-	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -102,17 +100,20 @@ func TestInbound_onlyForTheReceivingRcNumber(t *testing.T) {
 			}
 
 			// the GEA's RC number gets a message for the community id of the sole community: dropped
-			logged := logtest.Capture(t, func(w io.Writer) { logrus.SetOutput(w) })
+			logged := logcapture.JSON(t)
 			send(strings.ToLower(geaBase), soleEc, meter(1), "S4FOREIGN"+sole)
-			assert.Contains(t, logged.String(), "event.action=eda."+c.process+".foreign_community")
-			assert.Contains(t, logged.String(), "ecId="+soleEc)
+			foreign := loggedAction(t, logged, "eda."+c.process+".foreign_community")
+			require.Len(t, foreign, 1, logged.String())
+			assert.Equal(t, "warn", foreign[0]["log.level"])
+			assert.Equal(t, strings.ToUpper(geaBase), foreign[0]["tenant.id"])
+			assert.Equal(t, soleEc, foreign[0]["ecId"])
 			untouched(sole, meter(1), "S4FOREIGN"+sole)
 			untouched(gea, meter(2), "S4FOREIGN"+sole)
 
 			// a message without a community id: dropped, also where a community has none
 			logged.Reset()
 			send(strings.ToLower(noEcId), "", meter(3), "S4NOEC"+sole)
-			assert.Contains(t, logged.String(), "event.action=eda."+c.process+".no_community_id")
+			assert.Len(t, loggedAction(t, logged, "eda."+c.process+".no_community_id"), 1, logged.String())
 			untouched(noEcId, meter(3), "S4NOEC"+sole)
 			assert.Equal(t, int32(0), mails.Load(), "no mail for a dropped message")
 
@@ -151,9 +152,9 @@ func TestPodListRejection_onlyForTheReceivingRcNumber(t *testing.T) {
 	}
 
 	mqttclient.RememberZpListRequester(soleEc, sole)
-	logged := logtest.Capture(t, func(w io.Writer) { logrus.SetOutput(w) })
+	logged := logcapture.JSON(t)
 	reject(other, soleEc, "S4REJFOREIGN")
-	assert.Contains(t, logged.String(), "event.action=eda.podlist.foreign_community")
+	assert.Len(t, loggedAction(t, logged, "eda.podlist.foreign_community"), 1, logged.String())
 	assert.Equal(t, 1, historyCount(t, other, "S4REJFOREIGN"))
 	requester, asked := mqttclient.TakeZpListRequester(soleEc)
 	assert.True(t, asked, "a foreign rejection keeps the requester")

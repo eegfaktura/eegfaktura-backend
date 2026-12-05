@@ -139,7 +139,6 @@ func archiveTariff(ctx context.Context, db *sqlx.DB, tenant, id, lockTimeout str
 		if err := waitBulkTenantLock(ctx, tx, tenant, lockTimeout); err != nil {
 			return err
 		}
-		// todo: use goqu for sql statement creation
 		res, err := tx.ExecContext(ctx, `UPDATE base.tariff SET status = 'ARCHIVED', "lastModifiedDate" = 'now()'
 			WHERE tenant = $1 AND id = $2
 			AND NOT EXISTS (SELECT 1 FROM base.participant WHERE tenant = $1 AND "tariffId" = $2)

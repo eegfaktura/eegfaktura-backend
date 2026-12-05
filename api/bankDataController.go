@@ -20,10 +20,10 @@ func respondBankError(w http.ResponseWriter, r *http.Request, tenant string, err
 	var ve *model.VfeegError
 	if errors.As(err, &ve) {
 		switch ve.Code {
-		case 6104:
+		case model.CodeBulkLocked:
 			err = model.ErrBulkLocked(errors.New("Für diese Gemeinschaft läuft gerade eine andere Änderung. Nichts " +
 				"geändert; bitte gleich noch einmal versuchen."))
-		case 6107:
+		case model.CodeBulkTooLarge:
 			err = model.ErrBulkTooLarge(errors.New("Die Anfrage ist zu groß (höchstens 2 MiB). Nichts geändert."))
 		}
 	}

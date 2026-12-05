@@ -454,11 +454,9 @@ func execOrInsertChild(ctx context.Context, tx *sqlx.Tx, updateSql, table string
 // bankAccountRecord, NOT NULL in production refused such a member by chance; web checks it in the form. Updates and
 // the Excel import are not checked: web switches the debit type before the IBAN is entered (partial update).
 func enforceDebitIban(participant *model.EegParticipant) error {
-	switch strings.ToUpper(strings.TrimSpace(participant.BankAccount.SepaDirectDebit.String)) {
-	case "CORE", "B2B":
-		if strings.TrimSpace(participant.BankAccount.Iban.String) == "" {
-			return model.ErrDebitWithoutIban(errors.New(model.DebitWithoutIbanText))
-		}
+	if model.IsDirectDebit(participant.BankAccount.SepaDirectDebit.String) &&
+		strings.TrimSpace(participant.BankAccount.Iban.String) == "" {
+		return model.ErrDebitWithoutIban(errors.New(model.DebitWithoutIbanText))
 	}
 	return nil
 }
@@ -475,7 +473,11 @@ func trimBankName(b *model.BankInfo) {
 // IBAN instead of NULL: databases created before the migrations keep NOT NULL on base.bankaccount.iban (decision
 // 2026-11-09, no schema change).
 func bankAccountRecord(b model.BankInfo, extra map[string]interface{}) goqu.Record {
-	rec := toRecord(b, extra)
+	return withEmptyIban(toRecord(b, extra))
+}
+
+// withEmptyIban sets the IBAN of a new bank account row without one to empty (see bankAccountRecord).
+func withEmptyIban(rec goqu.Record) goqu.Record {
 	if rec["iban"] == nil {
 		rec["iban"] = ""
 	}
@@ -649,9 +651,9 @@ func saveParticipant(ctx context.Context, tx *sqlx.Tx, tenant, username string, 
 
 	err = registerMeteringPointsFunc(ctx, tx, tenant, username, participantId, participant.MeteringPoint)
 	if err != nil {
-		// a metering point active at another member keeps its code and text for the user (VfeegError has no Unwrap)
-		var ve *model.VfeegError
-		if errors.As(err, &ve) && ve.Code == model.ErrMeterActiveAtOtherParticipant(nil).Code {
+		// a metering point active at another member keeps its code and text for the user (wrapped, HasCode would
+		// see the outer code)
+		if model.HasCode(err, model.ErrMeterActiveAtOtherParticipant(nil).Code) {
 			return err
 		}
 		return model.ErrRegisterParticipant(err)
@@ -816,11 +818,8 @@ func insertParticipantPartial(ctx context.Context, db *sqlx.DB, participantId, n
 			if err != nil {
 				return err
 			}
-			// a member without bank account row: the new row needs an IBAN, empty as in bankAccountRecord
-			if insertValues["iban"] == nil {
-				insertValues["iban"] = ""
-			}
-			stmt = pgDialect.Insert("base.bankaccount").Rows(insertValues)
+			// a member without bank account row: the new row needs an IBAN
+			stmt = pgDialect.Insert("base.bankaccount").Rows(withEmptyIban(insertValues))
 		default:
 			return model.ErrInsertParticipant(errors.New(fmt.Sprintf("Can not update structure of %s", name)))
 		}

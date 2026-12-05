@@ -69,7 +69,7 @@ func (h *EegHandler) getEEG() middleware.JWTHandlerFunc {
 		}
 
 		if eeg == nil {
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1001, fmt.Sprintf("EEG %s is not existing yet!", tenant)))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(model.CodeEegNotFound, fmt.Sprintf("EEG %s is not existing yet!", tenant)))
 			return
 		}
 		respondWithJSON(w, http.StatusOK, eeg)
@@ -161,8 +161,7 @@ func (h *EegHandler) archiveTariff() middleware.JWTHandlerFunc {
 
 		if err := h.db.ArchiveTariff(r.Context(), tenant, idStr); err != nil {
 			status := http.StatusBadRequest
-			var ve *model.VfeegError
-			if errors.As(err, &ve) && ve.Code == 4003 {
+			if model.HasCode(err, model.CodeTariffLocked) {
 				status = http.StatusConflict // a bulk change of the community runs
 			}
 			respondWith(r.Context(), w, status, tenant, err)

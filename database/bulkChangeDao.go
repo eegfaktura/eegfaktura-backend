@@ -61,21 +61,19 @@ func (db *sqlDatabase) BulkEeg(ctx context.Context, tenant string) (*model.BulkE
 // BulkPreview plans without locks and writes nothing; one read-only snapshot, so the counts fit together. Same
 // statement timeout and deadline as apply.
 func (db *sqlDatabase) BulkPreview(ctx context.Context, eeg *model.BulkEeg, rule *model.BulkRule) (*model.BulkPlan, error) {
-	ctx, cancel := context.WithTimeout(ctx, bulkApplyDeadline)
-	defer cancel()
-	tx, err := db.db.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
-	if err != nil {
-		return nil, model.ErrOpenTx(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := setBulkStatementTimeout(ctx, tx); err != nil {
-		return nil, err
-	}
-	s, err := loadBulkSnapshot(ctx, tx, eeg, rule)
+	var plan *model.BulkPlan
+	err := bulkReadTx(ctx, db.db, func(ctx context.Context, tx *sqlx.Tx) error {
+		s, err := loadBulkSnapshot(ctx, tx, eeg, rule)
+		if err != nil {
+			return err
+		}
+		plan = model.PlanBulkChange(rule, s, civil.Today().String(), nil)
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	return model.PlanBulkChange(rule, s, civil.Today().String(), nil), nil
+	return plan, nil
 }
 
 // BulkApply (E2): READ COMMITTED; statement timeout and deadline → advisory locks (409) → requested ids of the
@@ -83,14 +81,9 @@ func (db *sqlDatabase) BulkPreview(ctx context.Context, eeg *model.BulkEeg, rule
 // expected values still match → one UPDATE … FROM unnest per table, the expected old value in the WHERE, the
 // count of rows compared. Any failure rolls everything back.
 func (db *sqlDatabase) BulkApply(ctx context.Context, eeg *model.BulkEeg, user string, req *model.BulkApplyRequest) (*model.BulkApplyResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, bulkApplyDeadline)
-	defer cancel()
 	rule := req.Rule
 	var result *model.BulkApplyResult
-	err := inTx(ctx, db.db, func(tx *sqlx.Tx) error {
-		if err := setBulkStatementTimeout(ctx, tx); err != nil {
-			return err
-		}
+	err := bulkWriteTx(ctx, db.db, "bulk change", func(ctx context.Context, tx *sqlx.Tx) error {
 		withCreditor := rule.Field == model.BulkDebitType || rule.Field == model.BulkMandateReference
 		if err := tryBulkLocks(ctx, tx, eeg.Tenant, eeg.CreditorNorm, withCreditor); err != nil {
 			return err
@@ -116,15 +109,44 @@ func (db *sqlDatabase) BulkApply(ctx context.Context, eeg *model.BulkEeg, user s
 		result = bulkResult(plan, req)
 		return writeBulkRows(ctx, tx, eeg.Tenant, user, rule.Field, result.Rows)
 	})
-	var ve *model.VfeegError
-	if err != nil && !errors.As(err, &ve) {
-		// only the COMMIT returns a plain error (inTx): whether it took effect is not certain (6108, not 6105)
-		return nil, model.ErrBulkOutcomeUnknown(fmt.Errorf("bulk change commit failed: %w", err))
-	}
 	if err != nil {
 		return nil, err
 	}
 	return result, nil
+}
+
+// bulkReadTx runs fn in one read-only snapshot (REPEATABLE READ) under the statement timeout and deadline of apply.
+func bulkReadTx(ctx context.Context, db *sqlx.DB, fn func(ctx context.Context, tx *sqlx.Tx) error) error {
+	ctx, cancel := context.WithTimeout(ctx, bulkApplyDeadline)
+	defer cancel()
+	tx, err := db.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return model.ErrOpenTx(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := setBulkStatementTimeout(ctx, tx); err != nil {
+		return err
+	}
+	return fn(ctx, tx)
+}
+
+// bulkWriteTx runs fn in one transaction (inTx, READ COMMITTED) under the statement timeout and deadline. fn must
+// return VfeegErrors: a plain error means the COMMIT failed, whose effect is not certain, so it becomes 6108, not
+// 6105; what names the run in its text.
+func bulkWriteTx(ctx context.Context, db *sqlx.DB, what string, fn func(ctx context.Context, tx *sqlx.Tx) error) error {
+	ctx, cancel := context.WithTimeout(ctx, bulkApplyDeadline)
+	defer cancel()
+	err := inTx(ctx, db, func(tx *sqlx.Tx) error {
+		if err := setBulkStatementTimeout(ctx, tx); err != nil {
+			return err
+		}
+		return fn(ctx, tx)
+	})
+	var ve *model.VfeegError
+	if err != nil && !errors.As(err, &ve) {
+		return model.ErrBulkOutcomeUnknown(fmt.Errorf("%s commit failed: %w", what, err))
+	}
+	return err
 }
 
 // setBulkStatementTimeout is SET LOCAL statement_timeout with a bound value (set_config, local to the transaction).
