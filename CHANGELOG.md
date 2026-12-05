@@ -32,9 +32,11 @@ this changelog highlights the changes relevant for overview and operations.
   bare `BadProcessError` codes are named, the answer is unchanged (mm3-13 naming); the planning of
   `requestMeteringPointValues` is two pure functions with tests (mm3-11); `transformExcelData` is split into rows
   and sheet, the import result is held by a golden test, the sheet is still streamed (mm3-12); the unused
-  `FindMeteringById` layer is removed and `ToSQL` errors are checked (mm3-4, -5 partly). A failed request is
-  logged once, at the edge (`respondWith`, ERROR with tenant, code and error): the duplicate logs of the handler and
-  of the DAO writes are gone (mm3-1). Not done: the status codes of the token check (mm3-8), the response shape
+  `FindMeteringById` layer is removed and `ToSQL` errors are checked (mm3-4, -5 partly). The tariff reads and
+  the active-period read now get the request's context: a request the client gives up cancels its query, which then
+  logs its ERROR instead of running to the end (mm3-5). A failed request is logged at the edge (`respondWith`, ERROR
+  with tenant, code and error); the duplicate logs of the DAO writes and of the JSON-decode and GetEeg errors of the
+  handlers are gone, about 30 handler logs before `respondWith` remain (mm3-1 partly). Not done: the status codes of the token check (mm3-8), the response shape
   (mm3-13), `register-eeg` (mm3-9), the two mail systems (mm3-10), collapsing the remaining DAO layers (mm3-4),
   context for the writing statements (mm3-5), the graph resolvers' database (mm3-23).
 
