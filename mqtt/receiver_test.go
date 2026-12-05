@@ -16,7 +16,7 @@ var multiGrid = map[model.AreaType]bool{model.BEG: true, model.P2P: true, model.
 // metering point without one, uses the operator from the community settings; without either nothing is sent.
 func TestGetReceiverFrom(t *testing.T) {
 	receiver := func(eeg *model.Eeg, meter *model.MeteringPoint) string {
-		r, err := getReceiverFrom(eeg, meter)
+		r, err := ReceiverFor(eeg, meter)
 		assert.NoError(t, err, eeg.Area)
 		return r
 	}
@@ -32,9 +32,9 @@ func TestGetReceiverFrom(t *testing.T) {
 		assert.Equal(t, "AT003000", receiver(eeg, nil), string(area)+" without metering point")
 		assert.Equal(t, "AT003000", receiver(eeg, noOperator), string(area)+" metering point without grid operator")
 
-		_, err := getReceiverFrom(&model.Eeg{Area: area}, noOperator)
+		_, err := ReceiverFor(&model.Eeg{Area: area}, noOperator)
 		assert.Error(t, err, string(area)+" without any grid operator")
-		r, err := getReceiverFrom(&model.Eeg{Area: area}, meter)
+		r, err := ReceiverFor(&model.Eeg{Area: area}, meter)
 		assert.Equal(t, multiGrid[area], err == nil, string(area)+" only the metering point's grid operator")
 		if err == nil {
 			assert.Equal(t, "AT008000", r)
