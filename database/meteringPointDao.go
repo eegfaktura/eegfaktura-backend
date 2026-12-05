@@ -397,12 +397,8 @@ func meterExistsErr() error {
 }
 
 // isMeterKeyViolation: the insert hit the primary key of base.meteringpoint (a second request at the same time
-// passed the check before the first committed). VfeegError has no Unwrap, so the wrapped error is looked at directly.
+// passed the check before the first committed).
 func isMeterKeyViolation(err error) bool {
-	var ve *model.VfeegError
-	if errors.As(err, &ve) {
-		err = ve.Err
-	}
 	var pqErr *pq.Error
 	return errors.As(err, &pqErr) && pqErr.Code == "23505" && strings.EqualFold(pqErr.Constraint, "meteringpointpk")
 }

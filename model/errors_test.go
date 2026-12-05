@@ -15,3 +15,12 @@ func TestHasCode(t *testing.T) {
 	assert.False(t, HasCode(errors.New("plain"), CodeTariffLocked))
 	assert.False(t, HasCode(nil, CodeTariffLocked))
 }
+
+func TestVfeegErrorUnwrap(t *testing.T) {
+	inner := ErrMeterActiveAtOtherParticipant(errors.New("active elsewhere"))
+	err := ErrRegisterParticipant(inner)
+	assert.ErrorIs(t, err, inner)
+	var ve *VfeegError
+	assert.True(t, errors.As(err, &ve))
+	assert.Equal(t, ErrRegisterParticipant(nil).Code, ve.Code, "errors.As finds the outermost VfeegError")
+}

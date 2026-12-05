@@ -14,6 +14,11 @@ func (r *VfeegError) Error() string {
 	return r.Err.Error()
 }
 
+// Unwrap gives errors.Is and errors.As the wrapped error. errors.As(err, &ve) still finds the outermost VfeegError.
+func (r *VfeegError) Unwrap() error {
+	return r.Err
+}
+
 func Wrap(err error, code int) *VfeegError {
 	return &VfeegError{
 		Code: code,
