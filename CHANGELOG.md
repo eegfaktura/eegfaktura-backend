@@ -9,6 +9,10 @@ this changelog highlights the changes relevant for overview and operations.
 ## [Unreleased]
 
 ### Changed
+- **Test data without personal data**: the test fixtures and one commented-out line carried the name, address, phone
+  number and e-mail address of a real person; they now use example values (`Mustermann`, `Musterstraße`,
+  `max.mustermann@example.at`). No production change. The EEG signature in the parser test stays, because it must
+  match the community's real mail template.
 - **Code quality** (code-quality review 2026-12, 261205-mm2): no change of answers or behaviour. Named error codes
   (`model.Code…`, 1060–1063 now declared) and `model.HasCode` (2); `VfeegError.Unwrap`, every `errors.Is`/`errors.As`
   caller checked (3); one helper for the answer with the user text (4); one transaction frame for bulk change and

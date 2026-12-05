@@ -477,7 +477,7 @@ func Test_AddMultipleMeteringPoints(t *testing.T) {
 			BusinessRole:  "EEG_PRIVATE",
 			Role:          "EEG_USER",
 			FirstName:     "Michael",
-			LastName:      "Obermüller",
+			LastName:      "Mustermann",
 			MeteringPoint: []*model.MeteringPoint{meter},
 		},
 		BillingAddress: model.Address{
@@ -539,12 +539,12 @@ func Test_AddMultipleMeteringPoints(t *testing.T) {
 
 	assert.Equal(t, len(before)+2, len(p))
 
-	p1 := findP(p, "Peter", "Obermüller")
+	p1 := findP(p, "Peter", "Mustermann")
 	assert.NotNil(t, p1)
 	assert.Equal(t, 1, len(p1.MeteringPoint))
 	assert.Equal(t, model.S_INACTIVE, p1.MeteringPoint[0].Status)
 
-	p2 := findP(p, "Paula", "Obermüller")
+	p2 := findP(p, "Paula", "Mustermann")
 	assert.NotNil(t, p2)
 	assert.Equal(t, 1, len(p2.MeteringPoint))
 	assert.Equal(t, model.NEW, p2.MeteringPoint[0].ProcessState)
@@ -870,7 +870,7 @@ func Test_ActivateRevokedMeteringPoint(t *testing.T) {
 			BusinessRole:  "EEG_PRIVATE",
 			Role:          "EEG_USER",
 			FirstName:     "Michael",
-			LastName:      "Obermüller",
+			LastName:      "Mustermann",
 			MeteringPoint: []*model.MeteringPoint{meter},
 		},
 		BillingAddress: model.Address{
@@ -907,7 +907,7 @@ func Test_ActivateRevokedMeteringPoint(t *testing.T) {
 	err = db.RegisterParticipant(context.Background(), "TE000004", "test", newParticipant)
 	require.NoError(t, err)
 
-	pUnderTest := findParticipantUnderTest(t, "TE000004", "Michael", "Obermüller")
+	pUnderTest := findParticipantUnderTest(t, "TE000004", "Michael", "Mustermann")
 
 	assert.Equal(t, model.PENDING, pUnderTest.Status)
 	assert.Equal(t, 1, len(pUnderTest.MeteringPoint))
@@ -921,7 +921,7 @@ func Test_ActivateRevokedMeteringPoint(t *testing.T) {
 	err = db.MeteringPointRevoke(context.Background(), "TE000004", meter.MeteringPoint, consentEnd)
 	assert.NoError(t, err)
 
-	p := findParticipantUnderTest(t, "TE000004", "Michael", "Obermüller")
+	p := findParticipantUnderTest(t, "TE000004", "Michael", "Mustermann")
 
 	require.Equal(t, 1, len(p.MeteringPoint))
 	assert.Equal(t, model.S_INACTIVE, p.MeteringPoint[0].Status)
@@ -932,7 +932,7 @@ func Test_ActivateRevokedMeteringPoint(t *testing.T) {
 	err = db.MeteringPointsSetStatus(context.Background(), "TE000004", model.ACTIVE, nil, []string{meter.MeteringPoint}, &now, nil)
 	require.NoError(t, err)
 
-	p = findParticipantUnderTest(t, "TE000004", "Michael", "Obermüller")
+	p = findParticipantUnderTest(t, "TE000004", "Michael", "Mustermann")
 
 	require.Equal(t, 1, len(p.MeteringPoint))
 	assert.Equal(t, model.S_ACTIVE, p.MeteringPoint[0].Status)
