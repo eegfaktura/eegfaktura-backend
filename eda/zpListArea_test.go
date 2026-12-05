@@ -4,12 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"testing"
 
-	"at.ourproject/vfeeg-backend/logging/logtest"
+	"at.ourproject/vfeeg-backend/logging/logcapture"
 	"at.ourproject/vfeeg-backend/model"
-	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,7 +31,7 @@ func TestPodList_areaFromEcType(t *testing.T) {
 		require.NoError(t, err)
 	}
 	cleanupCommunities(t, tenants...)
-	logged := logtest.Capture(t, func(w io.Writer) { logrus.SetOutput(w) })
+	logged := logcapture.JSON(t)
 
 	podList := func(rc, ecType string, n int) {
 		msg := model.SubscribeMessage{MessageCode: model.EBMS_ZP_LIST_RESPONSE, Protocol: model.EC_PODLIST, Tenant: rc}
@@ -51,9 +49,11 @@ func TestPodList_areaFromEcType(t *testing.T) {
 	podList("RC000081", "RC_R", 1)
 	assert.Equal(t, "REGIONAL", area("TEAREA81"))
 	assert.Equal(t, "LOCAL", area("TEAREA82"), "another community")
-	assert.Contains(t, logged.String(), "eeg.area.updated_from_list")
-	assert.Contains(t, logged.String(), "eeg.area.old=LOCAL")
-	assert.Contains(t, logged.String(), "eeg.area.new=REGIONAL")
+	updated := loggedAction(t, logged, "eeg.area.updated_from_list")
+	require.Len(t, updated, 1, logged.String())
+	assert.Equal(t, "TEAREA81", updated[0]["tenant.id"])
+	assert.Equal(t, "LOCAL", updated[0]["eeg.area.old"])
+	assert.Equal(t, "REGIONAL", updated[0]["eeg.area.new"])
 
 	podList("RC000081", "RC_L", 2)
 	assert.Equal(t, "LOCAL", area("TEAREA81"), "and back")
@@ -63,14 +63,22 @@ func TestPodList_areaFromEcType(t *testing.T) {
 	podList("PP000084", "RC_L", 4)
 	assert.Equal(t, "GEA", area("TEAREA83"))
 	assert.Equal(t, "P2P", area("TEAREA84"))
-	assert.Contains(t, logged.String(), "ECType RC_R, the community type GEA means GC")
-	assert.Contains(t, logged.String(), "ECType RC_L, the community type P2P means PP")
-	assert.NotContains(t, logged.String(), "eeg.area.updated_from_list")
+	mismatchTenants := func() []any {
+		var tenants []any
+		for _, l := range loggedAction(t, logged, "eda.podlist.ectype_mismatch") {
+			assert.Equal(t, "warn", l["log.level"])
+			tenants = append(tenants, l["tenant.id"])
+		}
+		return tenants
+	}
+	assert.ElementsMatch(t, []any{"TEAREA83", "TEAREA84"}, mismatchTenants(), logged.String())
+	assert.Empty(t, loggedAction(t, logged, "eeg.area.updated_from_list"))
 
 	// a LOCAL community with another mismatch (CC) only gets the warning
+	logged.Reset()
 	podList("RC000082", "CC", 5)
 	assert.Equal(t, "LOCAL", area("TEAREA82"))
-	assert.Contains(t, logged.String(), "ECType CC, the community type LOCAL means RC_L")
+	assert.Equal(t, []any{"TEAREA82"}, mismatchTenants(), logged.String())
 }
 
 // eegfaktura-dev#56 #10: a switch LOCAL<->REGIONAL from a list without ECZoneLevel leaves the Nahebereich empty
