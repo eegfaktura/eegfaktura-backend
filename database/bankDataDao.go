@@ -2,9 +2,7 @@ package database
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"fmt"
 
 	"at.ourproject/vfeeg-backend/model"
 	"github.com/jjeffery/civil"
@@ -26,10 +24,7 @@ const (
 	// the members of the platform community with their bank account row (the first by id, as the bulk change)
 	bankMembersSQL = `SELECT p.id::text AS id, p."participantNumber" AS participant_number, p.firstname, p.lastname,
 		b.id::text AS bank_id, b.iban, b.owner, b."bankName" AS bank_name, b.sepa_direct_debit
-		FROM base.participant p
-		LEFT JOIN (SELECT DISTINCT ON (ba.participant_id) ba.* FROM base.bankaccount ba
-		           JOIN base.participant pp ON pp.id = ba.participant_id AND pp.tenant = $1
-		           ORDER BY ba.participant_id, ba.id) b ON b.participant_id = p.id
+		FROM base.participant p ` + firstBankAccountJoin + `
 		WHERE p.tenant = $1
 		ORDER BY p."participantNumber", p.id`
 	// the names of their active metering points (current entry, not INACTIVE, as eegDao.go)
@@ -55,34 +50,27 @@ func loadBankSnapshot(ctx context.Context, q sqlx.QueryerContext, tenant string)
 
 // BankDataPreview plans without locks and writes nothing, on one read-only snapshot (as BulkPreview).
 func (db *sqlDatabase) BankDataPreview(ctx context.Context, eeg *model.BulkEeg) (*model.BankPlan, error) {
-	ctx, cancel := context.WithTimeout(ctx, bulkApplyDeadline)
-	defer cancel()
-	tx, err := db.db.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
-	if err != nil {
-		return nil, model.ErrOpenTx(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := setBulkStatementTimeout(ctx, tx); err != nil {
-		return nil, err
-	}
-	s, err := loadBankSnapshot(ctx, tx, eeg.Tenant)
+	var plan *model.BankPlan
+	err := bulkReadTx(ctx, db.db, func(ctx context.Context, tx *sqlx.Tx) error {
+		s, err := loadBankSnapshot(ctx, tx, eeg.Tenant)
+		if err != nil {
+			return err
+		}
+		plan = model.PlanBankData(s, nil)
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	return model.PlanBankData(s, nil), nil
+	return plan, nil
 }
 
 // BankDataApply (as BulkApply): statement timeout and deadline → tenant lock (409) → the requested members of the
 // platform community FOR UPDATE, all of them there (else 400) → their bank account rows FOR UPDATE → plan on the
 // locked state, only the requested rows whose fingerprints still match → write. Any failure rolls back.
 func (db *sqlDatabase) BankDataApply(ctx context.Context, eeg *model.BulkEeg, user string, req *model.BankApplyRequest) (*model.BankApplyResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, bulkApplyDeadline)
-	defer cancel()
 	var result *model.BankApplyResult
-	err := inTx(ctx, db.db, func(tx *sqlx.Tx) error {
-		if err := setBulkStatementTimeout(ctx, tx); err != nil {
-			return err
-		}
+	err := bulkWriteTx(ctx, db.db, "bank data", func(ctx context.Context, tx *sqlx.Tx) error {
 		if err := tryBulkLocks(ctx, tx, eeg.Tenant, "", false); err != nil {
 			return err
 		}
@@ -104,11 +92,6 @@ func (db *sqlDatabase) BankDataApply(ctx context.Context, eeg *model.BulkEeg, us
 		result = bankResult(plan, req)
 		return writeBankRows(ctx, tx, eeg.Tenant, user, result.Rows)
 	})
-	var ve *model.VfeegError
-	if err != nil && !errors.As(err, &ve) {
-		// only the COMMIT returns a plain error (inTx): whether it took effect is not certain
-		return nil, model.ErrBulkOutcomeUnknown(fmt.Errorf("bank data commit failed: %w", err))
-	}
 	if err != nil {
 		return nil, err
 	}
