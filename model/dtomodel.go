@@ -45,14 +45,6 @@ type MeteringPartFactDBModel struct {
 	CreatedBy     null.String        `json:"createdBy,omitempty" db:"createdBy" goqu:"omitempty"`
 }
 
-func ConvertToDbMeterList(ml []Meter) []*MeteringPointDBModel {
-	converted := make([]*MeteringPointDBModel, len(ml))
-	for i := range ml {
-		converted[i] = ConvertToDbMeter(ml[i])
-	}
-	return converted
-}
-
 func ConvertToDbMeter(m Meter) *MeteringPointDBModel {
 
 	optionalString := func(v string) null.String {
@@ -109,14 +101,6 @@ func ConvertToDbMeter(m Meter) *MeteringPointDBModel {
 		Flag:             nil,
 	}
 }
-func ConvertToDbMeterPartFactList(ml []Meter) []*MeteringPartFactDBModel {
-	converted := make([]*MeteringPartFactDBModel, len(ml))
-	for i := range ml {
-		converted[i] = ConvertToDbMeterPartFact(ml[i])
-	}
-	return converted
-}
-
 func ConvertToDbMeterPartFact(m Meter) *MeteringPartFactDBModel {
 	return &MeteringPartFactDBModel{
 		MeteringPoint: m.MeteringPoint,

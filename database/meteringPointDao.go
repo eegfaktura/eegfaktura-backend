@@ -363,14 +363,6 @@ func calcActive(status model.StatusType) model.ProcessStatus {
 	}
 }
 
-func calcActivePtr(status *model.StatusType) *model.ProcessStatus {
-	if status == nil {
-		return nil
-	}
-	state := calcActive(*status)
-	return &state
-}
-
 // existingMeterAtParticipant: the metering point's row at this member of the tenant, in any state (the primary key
 // is metering point + tenant + member), as ErrMeterExistsAtParticipant; nil when there is none (platform#247). A row
 // that is not assigned (moved or archived) is hidden from the member's list, so its text does not point to the process.

@@ -141,14 +141,6 @@ type ResponseData struct {
 	ConsentId     string  `json:"consentId,omitempty"`
 }
 
-type EdaHistoryData struct {
-	Meter        string   `json:"meter"`
-	ResponseCode []string `json:"responseCode"`
-	To           int64    `json:"to,omitempty"`
-	From         int64    `json:"from,omitempty"`
-	Method       string   `json:"method,omitempty"`
-}
-
 type EbmsMessage struct {
 	ConversationId     string             `json:"conversationId"`
 	MessageId          string             `json:"messageId,omitempty"`
@@ -184,20 +176,6 @@ func (ebms EbmsMessage) Meters() []string {
 		return meters
 	}
 	return []string{}
-}
-
-func (ebms EbmsMessage) HistoryData() []EdaHistoryData {
-	data := []EdaHistoryData{}
-	for _, m := range ebms.Meters() {
-		data = append(data, EdaHistoryData{
-			Meter:        m,
-			ResponseCode: ebms.ResponseCodes(),
-			To:           0,
-			From:         0,
-			Method:       "",
-		})
-	}
-	return data
 }
 
 func (ebms EbmsMessage) ResponseCodes() []string {

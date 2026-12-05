@@ -45,12 +45,6 @@ func (mc *CloseC) SafeClose() {
 	}
 }
 
-func (mc *CloseC) IsClosed() bool {
-	mc.mutex.Lock()
-	defer mc.mutex.Unlock()
-	return mc.closed
-}
-
 type IMessageBroker interface {
 	Init(newClient func(p IMessageBroker) (mqtt.Client, error)) (IMessageBroker, error)
 	OnConnect(ctx context.Context, cl mqtt.Client)

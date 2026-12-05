@@ -46,8 +46,6 @@ func InitEegRouter(r *mux.Router, db database.Database) *mux.Router {
 	s.HandleFunc("/user/get-user", middleware.Protect(h.getUser())).Methods("GET")
 	initMailTemplateRoutes(s, db)
 
-	//_ = InitUserRouter(s)
-
 	return r
 }
 
