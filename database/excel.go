@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"regexp"
 	"sort"
@@ -814,342 +813,31 @@ func importEmail(raw string, row int, firstname, lastname string, importLog *mod
 	return null.StringFrom(normalized)
 }
 
+// transformExcelData reads the rows one after the other (excelize.Rows streams): the sheet is never loaded as a
+// whole (#129). A row that cannot be taken over is reported in importLog and skipped (see importSheet.dataRow).
 func transformExcelData(ctx context.Context, rows *excelize.Rows, gridOperatorName func(id string) string, online bool, communityId string,
 	tariffs *importTariffs, importLog *model.Log) []*model.EegParticipant {
-	colMap := map[string]int{}
-	participants := []*model.EegParticipant{}
-	defaultPartFact := "100"
-	// je falscher (bzw. fehlender) Gemeinschafts-ID nur EINE Meldung —
-	// sonst N Meldungen bei komplett falscher Datei
-	rejectedCommunityIds := map[string]bool{}
-
-	businessRole := func(cols []string, values map[string]int) string {
-		val := getColumValue(cols, colMap, "BusinessRole", "BusinessRole", nil)
-		if strings.ToLower(val) == "business" {
-			return "EEG_BUSINESS"
-		}
-		return "EEG_PRIVATE"
-	}
-
-	equipmentName := func(cols []string, values map[string]int) null.String {
-		val := getColumValue(cols, colMap, "ObjektName", "ObjectName", nil)
-		if len(val) > 0 {
-			return null.StringFrom(val)
-		}
-		return null.String{}
-	}
-
-	equipmentNumber := func(cols []string, values map[string]int) null.String {
-		val := getColumValue(cols, colMap, "EquipmentNr", "EquipmentNr", nil)
-		if len(val) > 0 {
-			return null.StringFrom(val)
-		}
-		return null.String{}
-	}
-
-	partFact := func(cols []string, values map[string]int) int {
-		// Vorlagen-Spalte heißt "Zugeteilte Menge in Prozent"; ältere Dateien
-		// verwenden "Teilnehmerfaktor"/"PartFact".
-		val := getColumValue(cols, colMap, "Zugeteilte Menge in Prozent", "Allocated Quantity in Percent", nil)
-		if len(val) == 0 {
-			val = getColumValue(cols, colMap, "Teilnehmerfaktor", "PartFact", &defaultPartFact)
-		}
-		val = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(val), "%"))
-		f, err := strconv.ParseFloat(strings.ReplaceAll(val, ",", "."), 64)
-		if err != nil || f <= 0 {
-			return 100
-		}
-		// Prozent-formatierte Zellen liefern im Raw-Modus den Bruchwert (50 % -> "0.5").
-		if f < 1 {
-			f = f * 100
-		}
-		return int(math.Round(f))
-	}
-
-	getCivilDatePtr := func(date civil.Date) *civil.Date {
-		return &date
-	}
-
-	getColumDate := func(cols []string, values map[string]int, deName, enName string, defaultValue *civil.Date) civil.NullDate {
-		// Zellen werden mit RawCellValue gelesen: eine als Datum formatierte Zelle
-		// liefert die Excel-Serialzahl, nicht "t.m.jjjj" — parseExcelDate kann beides.
-		v := getColumValue(cols, colMap, deName, enName, nil)
-		if isDateString(v) || isDate(v) {
-			return civil.NullDate{
-				Date:  civil.DateOf(parseExcelDate(v)),
-				Valid: true,
-			}
-		}
-		if defaultValue != nil {
-			return civil.NullDate{
-				Date:  *defaultValue,
-				Valid: true,
-			}
-		}
-		return civil.NullDate{}
-	}
-
-	getParticipantStatus := func(state string) model.ProcessStatusType {
-		if state == "NEW" {
-			return model.NEW
-		}
-		return model.ACTIVE
-	}
-
-	getMeteringPointProcessState := func(state string) model.ProcessStatusType {
-		if state == "NEW" {
-			return model.NEW
-		}
-		return model.ACTIVE
-	}
-
-	getMeteringPointStatus := func(state string) model.StatusType {
-		if state == "NEW" {
-			return model.S_INIT
-		}
-		return model.S_ACTIVE
-	}
+	s := &importSheet{ctx: ctx, colMap: map[string]int{}, participants: []*model.EegParticipant{},
+		rejectedCommunityIds: map[string]bool{}, gridOperatorName: gridOperatorName, online: online,
+		communityId: communityId, tariffs: tariffs, importLog: importLog}
 
 	row := 0 // the row number in Excel: Next also returns the empty rows
 	for rows.Next() {
 		row++
-		if cols, err := rows.Columns(excelize.Options{RawCellValue: true}); err == nil && len(cols) > 0 {
-			switch {
-			case cols[0] == "[### Leerzeile für Importer ###]":
-				continue
-			case isImportHeaderRow(cols):
-				for i, c := range cols {
-					colMap[strings.ToLower(c)] = i
-				}
-				continue
-			default:
-				switch {
-				// Datenzeile = Zählpunkt oder Name vorhanden. Die Spalte "Netzbetreiber" (A) ist
-				// optional und wird nur noch verglichen (platform#107).
-				case isImportDataRow(cols, colMap):
-					givenGridOperator := strings.ToUpper(strings.TrimSpace(getColumValue(cols, colMap, "Netzbetreiber", "Grid Operator", nil)))
-
-					// "Gemeinschafts-ID" ist Pflicht und muss zur Ziel-EEG passen — schützt
-					// davor, die Datei einer anderen EEG (oder im falschen Tenant
-					// eingeloggt) kommentarlos zu importieren.
-					rowCommunityId := strings.TrimSpace(getColumValue(cols, colMap, "Gemeinschafts-ID", "Community Id", nil))
-					if communityId != "" && !strings.EqualFold(rowCommunityId, communityId) {
-						if !rejectedCommunityIds[rowCommunityId] {
-							rejectedCommunityIds[rowCommunityId] = true
-							msg := fmt.Sprintf("%s: Die Gemeinschafts-ID %s passt nicht zu dieser Gemeinschaft (%s). Diese "+
-								"und alle weiteren Zeilen mit dieser ID wurden nicht importiert. Falsche Datei oder falsche "+
-								"Gemeinschaft ausgewählt?", importCell(row, "Gemeinschafts-ID"), rowCommunityId, communityId)
-							if rowCommunityId == "" {
-								msg = fmt.Sprintf("%s: Die Gemeinschafts-ID fehlt. Sie muss in jeder Zeile stehen und zu dieser "+
-									"Gemeinschaft passen (%s). Diese und alle weiteren Zeilen ohne ID wurden nicht importiert.",
-									importCell(row, "Gemeinschafts-ID"), communityId)
-							}
-							importLog.Messages = append(importLog.Messages, model.NewLogMessage(
-								"ERROR",
-								rowCommunityId,
-								"E_COMMUNITY_1000",
-								msg,
-							))
-							log.WithContext(ctx).Warnf("Import rows skipped: community id does not match target %q", communityId)
-						}
-						continue
-					}
-
-					var firstname string
-					var lastname string
-
-					excelName1 := getColumValue(cols, colMap, "Name 2", "Name2", nil)
-					excelName2 := getColumValue(cols, colMap, "Name 1", "Name1", nil)
-
-					if len(excelName2) == 0 || len(excelName2) < 2 {
-						if _, err := fmt.Sscanf(getColumValue(cols, colMap, "Name 2", "Name2", nil), "%s %s", &lastname, &firstname); err != nil {
-							importLog.Messages = append(importLog.Messages, model.NewLogMessage(
-								"ERROR",
-								strings.Trim(getColumValue(cols, colMap, "Zählpunkt", "MeteringPoint Id", nil), " "),
-								"E_PARTICIPANT_1001",
-								nameText(row, excelName1),
-							))
-							log.WithContext(ctx).Warn("Import row skipped: cannot extract name")
-							continue
-						}
-					} else {
-						firstname = excelName2
-						lastname = excelName1
-					}
-
-					directionVal := strings.ToUpper(strings.TrimSpace(getColumValue(cols, colMap, "Energierichtung", "Energy Direction", nil)))
-					role := model.CONSUMPTION
-					switch directionVal {
-					case "GENERATION":
-						role = model.GENERATOR
-					case "CONSUMPTION", "":
-						// leer = dokumentierter Default (Verbraucher)
-						role = model.CONSUMPTION
-					default:
-						// Tippfehler würde einen Erzeuger-ZP still als Verbraucher importieren
-						// -> Zeile ablehnen und melden statt raten.
-						importLog.Messages = append(importLog.Messages, model.NewLogMessage(
-							"ERROR",
-							strings.Trim(getColumValue(cols, colMap, "Zählpunkt", "MeteringPoint Id", nil), " "),
-							"E_COUNTERPOINT_1001",
-							fmt.Sprintf("%s: Der Wert „%s“ ist unbekannt (erlaubt: CONSUMPTION für Verbrauch, GENERATION "+
-								"für Erzeugung oder leer für Verbrauch). Die Zeile wurde nicht importiert.",
-								importCell(row, "Energierichtung"), directionVal),
-						))
-						log.WithContext(ctx).Warn("Import row skipped: unknown energy direction")
-						continue
-					}
-
-					streetNumber := getColumValue(cols, colMap, "Hausnummer", "Street Number", nil)
-					var participantSince civil.NullDate
-					memberSince := getColumValue(cols, colMap, "Mitglied seit", "member since", nil)
-					if len(memberSince) == 0 {
-						// ältere Vorlagen-Varianten
-						memberSince = getColumValue(cols, colMap, "Dokument unterschrieben", "Document Signature Date", nil)
-					}
-					if isDateString(memberSince) || isDate(memberSince) {
-						excelDate := civil.DateOf(parseExcelDate(memberSince))
-						participantSince = civil.NullDateFrom(&excelDate)
-					} else {
-						today := civil.Today()
-						participantSince = civil.NullDateFrom(&today)
-					}
-
-					var registeredSince civil.Date
-					if online {
-						registeredSince = civil.Today()
-					} else {
-						// Vorlagen-Spalte "registriert seit" = Zählpunkt registriert seit
-						// ("Mitglied seit" gehört zum Mitglied, s. participantSince oben).
-						regDateAt := getColumValue(cols, colMap, "registriert seit", "registriert since", nil)
-						if isDateString(regDateAt) || isDate(regDateAt) {
-							registeredSince = civil.DateOf(parseExcelDate(regDateAt))
-						} else {
-							registeredSince = civil.DateFor(time.Now().Year(), 1, 1)
-						}
-					}
-
-					// tolerant gegenüber Gross-/Kleinschreibung und umgebenden Leerzeichen
-					cpStatus := strings.ToUpper(strings.TrimSpace(getColumValue(cols, colMap, "Zählpunktstatus", "Metering Point State", nil)))
-					if cpStatus == "ACTIVE" || cpStatus == "ACTIVATED" || cpStatus == "REGISTERED" || cpStatus == "NEW" {
-						participantNumber := getColumValue(cols, colMap, "MitgliedsNr", "ParticipantNr", nil)
-						var participant *model.EegParticipant
-						if p, ok := findParticipant(participants, firstname, lastname); ok {
-							participant = p
-							// member on several rows: the first non-empty direct debit type counts,
-							// a different one on a later row is reported
-							debit := importDebitType(getColumValue(cols, colMap, "Einzugsart", "DebitType", nil), row, firstname, lastname, importLog)
-							switch {
-							case !debit.Valid:
-							case !p.BankAccount.SepaDirectDebit.Valid:
-								p.BankAccount.SepaDirectDebit = debit
-							case p.BankAccount.SepaDirectDebit.String != debit.String:
-								importLog.Messages = append(importLog.Messages, model.NewLogMessage(
-									"WARNING",
-									fmt.Sprintf("%s %s", firstname, lastname),
-									"W_DEBIT_TYPE_CONFLICT",
-									fmt.Sprintf("%s: Das Mitglied hat in mehreren Zeilen verschiedene Einzugsarten (%s, %s). Ein "+
-										"neues Mitglied bekommt die erste.", importCell(row, "Einzugsart"),
-										p.BankAccount.SepaDirectDebit.String, debit.String)))
-							}
-						} else {
-							participant = &model.EegParticipant{
-								EegParticipantBase: model.EegParticipantBase{
-									ParticipantNumber: null.StringFrom(participantNumber),
-									FirstName:         firstname,
-									LastName:          lastname,
-									TitleBefore:       null.StringFrom(getColumValue(cols, colMap, "TitelVor", "TitleBefor", nil)),
-									TitleAfter:        null.StringFrom(getColumValue(cols, colMap, "TitelNach", "TitleAfter", nil)),
-									BusinessRole:      businessRole(cols, colMap),
-									Status:            getParticipantStatus(cpStatus),
-									ParticipantSince:  participantSince,
-									MeteringPoint:     []*model.MeteringPoint{},
-									VatNumber:         importOptionalText(getColumValue(cols, colMap, "UmsatzsteuerNr", "vatNumber", nil)),
-									Version:           0,
-								},
-								ResidentAddress: model.Address{
-									Type:         model.RESIDENCE,
-									Street:       null.StringFrom(getColumValue(cols, colMap, "Straße", "Street", nil)),
-									StreetNumber: null.StringFrom(streetNumber),
-									Zip:          null.StringFrom(getColumValue(cols, colMap, "PLZ", "ZIP", nil)),
-									City:         null.StringFrom(getColumValue(cols, colMap, "Ort", "City", nil)),
-								},
-								BillingAddress: model.Address{
-									Type:         model.BILLING,
-									Street:       null.StringFrom(getColumValue(cols, colMap, "Straße", "Street", nil)),
-									StreetNumber: null.StringFrom(streetNumber),
-									Zip:          null.StringFrom(getColumValue(cols, colMap, "PLZ", "ZIP", nil)),
-									City:         null.StringFrom(getColumValue(cols, colMap, "Ort", "City", nil)),
-								},
-								BankAccount: model.BankInfo{
-									Iban:             null.StringFrom(getColumValue(cols, colMap, "IBAN", "IBAN", nil)),
-									Owner:            null.StringFrom(getColumValue(cols, colMap, "Kontoinhaber", "Accountname", nil)),
-									BankName:         null.StringFrom(getColumValue(cols, colMap, "Bankname", "Bankname", nil)),
-									MandateReference: importOptionalText(getColumValue(cols, colMap, "MandatRef", "MandateRef", nil)),
-									MandateDate:      getColumDate(cols, colMap, "MandatDat", "MandateDat", nil),
-									SepaDirectDebit:  importDebitType(getColumValue(cols, colMap, "Einzugsart", "DebitType", nil), row, firstname, lastname, importLog),
-								},
-								Contact: model.ContactInfo{
-									Email: importEmail(getColumValue(cols, colMap, "email", "email", nil), row, firstname, lastname, importLog),
-									Phone: null.StringFrom(getColumValue(cols, colMap, "TelefonNr", "phonenr", nil)),
-								},
-							}
-							participants = append(participants, participant)
-						}
-						// the first non-empty member tariff of the member's rows, like the direct debit type
-						tariffs.noteMember(participant, getColumValue(cols, colMap, importMemberTariffColumn, importMemberTariffColumn, nil),
-							row, fmt.Sprintf("%s %s", firstname, lastname), importLog)
-						meteringPointId := strings.Trim(getColumValue(cols, colMap, "Zählpunkt", "MeteringPoint Id", nil), " ")
-						if len(meteringPointId) == 33 {
-							gridOperatorId, gridOperatorNameValue := importGridOperator(meteringPointId, row, givenGridOperator, gridOperatorName, importLog)
-							participant.MeteringPoint = append(participant.MeteringPoint, &model.MeteringPoint{
-								GridOperatorId:   gridOperatorId,
-								GridOperatorName: gridOperatorNameValue,
-								MeteringPoint:    meteringPointId,
-								Transformer:      null.String{},
-								Direction:        role,
-								Status:           getMeteringPointStatus(cpStatus),
-								ProcessState:     getMeteringPointProcessState(cpStatus),
-								TariffId:         tariffs.meter(getColumValue(cols, colMap, importMeterTariffColumn, importMeterTariffColumn, nil), row, meteringPointId, role, importLog),
-								EquipmentNumber:  equipmentNumber(cols, colMap),
-								EquipmentName:    equipmentName(cols, colMap),
-								RegisteredSince:  registeredSince,
-								InverterId:       null.String{},
-								PartFact:         partFact(cols, colMap),
-								Street:           null.StringFrom(getColumValue(cols, colMap, "Straße", "Street", nil)),
-								StreetNumber:     null.StringFrom(getColumValue(cols, colMap, "Hausnummer", "Street Number", nil)),
-								City:             null.StringFrom(getColumValue(cols, colMap, "Ort", "City", nil)),
-								Zip:              null.StringFrom(getColumValue(cols, colMap, "PLZ", "ZIP", nil)),
-								State: &model.MeterState{
-									ActiveSince:   getColumDate(cols, colMap, "registriert seit", "registriert since", getCivilDatePtr(civil.DateFor(time.Now().Year(), 1, 1))),
-									InactiveSince: civil.NullDate{Date: civil.DateFor(2999, 12, 31), Valid: true},
-									Active:        1,
-									Flag:          1,
-								},
-							})
-						} else {
-							importLog.Messages = append(importLog.Messages, model.NewLogMessage(
-								"ERROR",
-								meteringPointId,
-								"E_COUNTERPOINT_1000",
-								meteringPointLengthText(row, meteringPointId),
-							))
-							log.WithContext(ctx).Warnf("Metering Point -%s- does not fulfill requirements! Len not equal 33. -> Not Included", meteringPointId)
-						}
-					} else {
-						importLog.Messages = append(importLog.Messages,
-							model.NewLogMessage(
-								"ERROR",
-								fmt.Sprintf("%s %s", firstname, lastname),
-								"E_PARTICIPANT_1000",
-								meteringPointStatusText(row, cpStatus)))
-						log.WithContext(ctx).Warn("Import row skipped: participant has wrong status")
-					}
-				}
-			}
+		cols, err := rows.Columns(excelize.Options{RawCellValue: true})
+		if err != nil || len(cols) == 0 {
+			continue
+		}
+		switch {
+		case cols[0] == "[### Leerzeile für Importer ###]":
+		case isImportHeaderRow(cols):
+			s.setHeader(cols)
+		// data row = metering point or name present
+		case isImportDataRow(cols, s.colMap):
+			s.dataRow(row, cols)
 		}
 	}
-	return participants
+	return s.participants
 }
 
 // isImportHeaderRow erkennt die Kopfzeile: früher an "Netzbetreiber" in Spalte A, jetzt (Spalte A
