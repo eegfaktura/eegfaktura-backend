@@ -473,7 +473,11 @@ func trimBankName(b *model.BankInfo) {
 // IBAN instead of NULL: databases created before the migrations keep NOT NULL on base.bankaccount.iban (decision
 // 2026-11-09, no schema change).
 func bankAccountRecord(b model.BankInfo, extra map[string]interface{}) goqu.Record {
-	rec := toRecord(b, extra)
+	return withEmptyIban(toRecord(b, extra))
+}
+
+// withEmptyIban sets the IBAN of a new bank account row without one to empty (see bankAccountRecord).
+func withEmptyIban(rec goqu.Record) goqu.Record {
 	if rec["iban"] == nil {
 		rec["iban"] = ""
 	}
@@ -815,11 +819,8 @@ func insertParticipantPartial(ctx context.Context, db *sqlx.DB, participantId, n
 			if err != nil {
 				return err
 			}
-			// a member without bank account row: the new row needs an IBAN, empty as in bankAccountRecord
-			if insertValues["iban"] == nil {
-				insertValues["iban"] = ""
-			}
-			stmt = pgDialect.Insert("base.bankaccount").Rows(insertValues)
+			// a member without bank account row: the new row needs an IBAN
+			stmt = pgDialect.Insert("base.bankaccount").Rows(withEmptyIban(insertValues))
 		default:
 			return model.ErrInsertParticipant(errors.New(fmt.Sprintf("Can not update structure of %s", name)))
 		}
