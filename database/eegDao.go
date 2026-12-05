@@ -259,15 +259,11 @@ func insertEeg(ctx context.Context, db *sqlx.DB, tenant string, eeg *model.Eeg) 
 	// Same shared address rule as updateEegPartial — the create path
 	// must not be the one write that skips enforcement.
 	if eeg.Contact.Email.Valid {
-		normalized, err := model.ValidateEmailList(eeg.Contact.Email.String)
+		email, err := validatedEmail(eeg.Contact.Email.String)
 		if err != nil {
 			return err
 		}
-		if normalized == "" {
-			eeg.Contact.Email = null.String{}
-		} else {
-			eeg.Contact.Email = null.StringFrom(normalized)
-		}
+		eeg.Contact.Email = email
 	}
 
 	sql, _, err := pgDialect.Insert(TABLE_EEG).Rows(eeg).OnConflict(goqu.DoNothing()).ToSQL()
@@ -319,14 +315,14 @@ func updateEegPartial(ctx context.Context, db *sqlx.DB, tenant string, fields ma
 	// enforce the shared address rule before persisting (normalize,
 	// reject invalid).
 	if raw, ok := fields["email"].(string); ok {
-		normalized, err := model.ValidateEmailList(raw)
+		email, err := validatedEmail(raw)
 		if err != nil {
 			return err
 		}
-		if normalized == "" {
-			fields["email"] = nil
+		if email.Valid {
+			fields["email"] = email.String
 		} else {
-			fields["email"] = normalized
+			fields["email"] = nil
 		}
 	}
 

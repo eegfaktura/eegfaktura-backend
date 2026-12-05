@@ -13,9 +13,9 @@ import (
 	"gopkg.in/guregu/null.v4"
 )
 
-// ownBroker gives the test a broker of its own (mock client) instead of the shared one, like
-// TestRevokeMeteringPointReason, and returns the payloads published on eda/request.
-func ownBroker(t *testing.T) chan []byte {
+// newTestBroker gives the test a broker of its own (mock client) instead of the shared one, which the code under
+// test reaches through Broker(); Broker() is called first so that its once.Do cannot replace this instance later.
+func newTestBroker(t *testing.T) *MessageBroker {
 	shared := Broker()
 	b, err := NewMessageBroker()
 	require.NoError(t, err)
@@ -23,7 +23,12 @@ func ownBroker(t *testing.T) chan []byte {
 	require.NoError(t, err)
 	instance = b
 	t.Cleanup(func() { instance = shared })
+	return b
+}
 
+// ownBroker returns the payloads published on eda/request of a broker of its own (newTestBroker).
+func ownBroker(t *testing.T) chan []byte {
+	b := newTestBroker(t)
 	payloads := make(chan []byte, 10)
 	b.cl.Subscribe("eda/request", 1, func(c mqtt.Client, m mqtt.Message) { payloads <- m.Payload() })
 	return payloads

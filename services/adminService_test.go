@@ -13,23 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//func init() {
-//	viper.Set("services.mail-server", "localhost:9092")
-//}
-//
-//func TestSendMail(t *testing.T) {
-//	var b bytes.Buffer
-//	b.WriteString("Hallo")
-//	b.WriteString("Jürgen")
-//
-//	err := SendMail("tenant", "obermueller.peter@gmail.com", "Ihre Anmeldung", &b, nil, nil)
-//	require.NoError(t, err)
-//}
-
-func TestSendMail(t *testing.T) {
-
-}
-
 func TestRegisterEeg(t *testing.T) {
 	service := &RegisterService{}
 	eeg := &protobuf.RegisterEegRequest{
@@ -57,7 +40,11 @@ func TestRegisterEeg(t *testing.T) {
 		Online:             false,
 	}
 
-	service.Register(context.Background(), eeg)
+	// the database of this package is not initialised: the registration fails with 500 and an error
+	reply, err := service.Register(context.Background(), eeg)
+	assert.Error(t, err)
+	require.NotNil(t, reply)
+	assert.Equal(t, uint32(500), reply.Status)
 }
 
 // The contract with admin-backend (register.proto GRID_AREA, platform#229): every enum value is a known community

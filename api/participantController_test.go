@@ -15,19 +15,10 @@ import (
 	mqttclient "at.ourproject/vfeeg-backend/mqtt"
 	"github.com/gorilla/mux"
 	"github.com/jjeffery/civil"
-	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/guregu/null.v4"
 )
-
-func init() {
-	viper.Set("database.host", "localhost")
-	viper.Set("database.port", 6432)
-	viper.Set("database.user", "postgresuser")
-	viper.Set("database.password", "postgresPW")
-	viper.Set("database.dbname", "postgresdb")
-}
 
 func Test_registerParticipant(t *testing.T) {
 	registerObject := `{
@@ -89,14 +80,6 @@ func Test_registerParticipant(t *testing.T) {
 	fmt.Printf("Part: %+v\n", p)
 }
 
-//func Test_ConfirmParticipant(t *testing.T) {
-//	participantId := "ea9942da-03da-11ee-b82b-5a985b4b033a"
-//	participant, err := database.QueryParticipant(participantId)
-//
-//	require.NoError(t, err)
-//	fmt.Printf("P: %+v\n", participant)
-//}
-
 func Test_confirmParticipantOnline(t *testing.T) {
 	fixToday(t, civil.Today()) // the expectations below count from the local day
 	type args struct {
@@ -139,10 +122,6 @@ func Test_confirmParticipantOnline(t *testing.T) {
 		}
 		return string(b)
 	}
-
-	//database.ConnectToDatabase = func() (*sqlx.DB, error) {
-	//	return openTestDb()
-	//}
 
 	claims := &middleware.PlatformClaims{Username: "test"}
 

@@ -32,7 +32,6 @@ type MeteringPointRepository interface {
 	FindMeteringByStatus(ctx context.Context, tenant, meterId string, status model.StatusType) (*model.MeteringPoint, error)
 	FindNewMeteringById(ctx context.Context, tenant string, meterId string) ([]*model.MeteringPoint, error)
 	FindInactiveMeteringById(ctx context.Context, tenant string, meterId string) ([]*model.MeteringPoint, error)
-	FindMeteringById(ctx context.Context, tenant string, meterId string) (*model.MeteringPoint, error)
 	FindAssignedMeteringById(ctx context.Context, tenant string, meterId string) (*model.MeteringPoint, error)
 	FindMeteringByIds(ctx context.Context, tenant string, meterIds []string) ([]*model.MeteringPoint, error)
 	FindMeteringPointsForTenant(ctx context.Context, tenant string) ([]*model.MeteringPoint, error)
@@ -87,10 +86,6 @@ func (db *sqlDatabase) FindNewMeteringById(ctx context.Context, tenant string, m
 
 func (db *sqlDatabase) FindInactiveMeteringById(ctx context.Context, tenant string, meterId string) ([]*model.MeteringPoint, error) {
 	return findInactiveMeteringById(ctx, db.db, tenant, meterId)
-}
-
-func (db *sqlDatabase) FindMeteringById(ctx context.Context, tenant string, meterId string) (*model.MeteringPoint, error) {
-	return findMeteringById(ctx, db.db, tenant, meterId)
 }
 
 func (db *sqlDatabase) FindAssignedMeteringById(ctx context.Context, tenant string, meterId string) (*model.MeteringPoint, error) {
@@ -320,7 +315,6 @@ func saveMeteringPoint(ctx context.Context, tx *sqlx.Tx, tenant string, metering
 		}
 		_, err = tx.Exec(updateExistingStmt)
 		if err != nil {
-			log.WithContext(ctx).WithError(err).WithField("SQL", "UPDATE").Error("SQL statement failed")
 			return model.ErrSaveMeteringPoint(err)
 		}
 	}
@@ -336,7 +330,6 @@ func saveMeteringPoint(ctx context.Context, tx *sqlx.Tx, tenant string, metering
 			log.WithContext(ctx).WithError(err).Warn("metering point active at another member")
 			return e
 		}
-		log.WithContext(ctx).WithError(err).Error("SQL statement failed")
 		return model.ErrSaveMeteringPoint(err)
 	}
 
@@ -347,7 +340,6 @@ func saveMeteringPoint(ctx context.Context, tx *sqlx.Tx, tenant string, metering
 	_, err = tx.Exec(statement)
 
 	if err != nil {
-		log.WithContext(ctx).WithError(err).Error("SQL statement failed")
 		return model.ErrSaveMeteringPoint(err)
 	}
 
@@ -361,14 +353,6 @@ func calcActive(status model.StatusType) model.ProcessStatus {
 	default:
 		return model.P_ACTIVE
 	}
-}
-
-func calcActivePtr(status *model.StatusType) *model.ProcessStatus {
-	if status == nil {
-		return nil
-	}
-	state := calcActive(*status)
-	return &state
 }
 
 // existingMeterAtParticipant: the metering point's row at this member of the tenant, in any state (the primary key
@@ -475,7 +459,6 @@ func moveMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, username, sPart
 	}
 	// one statement: no transaction needed
 	if _, err := db.Exec(statement); err != nil {
-		log.WithContext(ctx).WithError(err).WithField("SQL", "UPDATE").Error("SQL statement failed")
 		return model.ErrUpdateMeter(err)
 	}
 	return nil
@@ -530,7 +513,6 @@ func UpdateMeteringPointPartial(ctx context.Context, db *sqlx.DB, tenant, userna
 
 	_, err = db.Exec(statement)
 	if err != nil {
-		log.WithContext(ctx).WithError(err).WithField("SQL", "UPDATE").Error("SQL statement failed")
 		return model.ErrUpdateMeter(err)
 	}
 	return nil
@@ -589,7 +571,6 @@ func UpdateMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, username, par
 	err = db.QueryRowx(statement).Scan(&meteringPoint.TechCode, &meteringPoint.FuelCode,
 		&meteringPoint.ProcessState, &meteringPoint.Status, &meteringPoint.StatusCode, &meteringPoint.ConsentId)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		log.WithContext(ctx).WithError(err).WithField("SQL", "UPDATE").Error("SQL statement failed")
 		return model.ErrUpdateMeter(err)
 	}
 	return nil
@@ -654,7 +635,6 @@ func archiveMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, participantI
 
 	result, err := db.Exec(statement)
 	if err != nil {
-		log.WithContext(ctx).WithError(err).WithField("SQL", "UPDATE").Error("SQL statement failed")
 		return model.ErrStatusMeter(err)
 	}
 	if rows, err := result.RowsAffected(); err != nil || rows == 0 {
@@ -680,7 +660,6 @@ func restoreMeteringPointProcessState(ctx context.Context, db *sqlx.DB, tenant, 
 
 	_, err = db.Exec(sql)
 	if err != nil {
-		log.WithContext(ctx).WithError(err).WithField("SQL", "UPDATE").Error("SQL statement failed")
 		return model.ErrStatusMeter(err)
 	}
 	return nil
@@ -793,7 +772,6 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 
 	result, err := db.Exec(statement)
 	if err != nil {
-		log.WithContext(ctx).WithError(err).WithField("SQL", "UPDATE").Error("SQL statement failed")
 		return model.ErrStatusMeter(err)
 	}
 	if rows, err := result.RowsAffected(); err != nil || rows == 0 {
@@ -1040,7 +1018,6 @@ func MeteringPointChangePartFactor(ctx context.Context, db *sqlx.DB, tenant, par
 	// one statement: no transaction needed
 	res, err := db.Exec(stmt)
 	if err != nil {
-		log.WithContext(ctx).WithError(err).WithField("SQL", "SELECT").Error("SQL statement failed")
 		return model.ErrUpdateMeter(err)
 	}
 	if n, err := res.RowsAffected(); err == nil && n < int64(len(meters)) {
@@ -1073,59 +1050,7 @@ func findMeteringByIds(ctx context.Context, db *sqlx.DB, tenant string, meterIds
 }
 
 func findAllMeteringByTenant(ctx context.Context, tx *sqlx.DB, tenant, participantId string, meterIds []string) ([]*model.MeteringPoint, error) {
-	var m []*model.MeteringPoint
-
-	stateStmt := pgDialect.From(TABLE_METERINGPOINT).
-		Select(
-			goqu.C("activesince"),
-			goqu.C("inactivesince"),
-			goqu.C("flag"),
-			goqu.C("metering_point_id").As("mid"),
-			goqu.C("tenant").As("mid_tenant"),
-			goqu.C("participant_id").As("mid_pid"))
-
-	partFactStmt := pgDialect.From(TABLE_PARTITION_FACT_VIEW).
-		Select(
-			goqu.C("partFact"),
-			goqu.C("metering_point_id").As("mpfmid"),
-			goqu.C("participant_id").As("mpfpid"),
-			goqu.C("tenant").As("mpf_tenant"))
-
-	stmt, _, err := pgDialect.From(TABLE_METERINGPOINT, stateStmt.As("state"), partFactStmt.As("mpfpF2")).Select(&model.MeteringPoint{}).
-		Where(
-			goqu.C("metering_point_id").In(meterIds),
-			goqu.C("tenant").Eq(tenant),
-			goqu.C("mid_tenant").Eq(tenant),
-			goqu.C("mpf_tenant").Eq(tenant),
-			goqu.C("participant_id").Eq(participantId),
-			goqu.C("mid").Eq(goqu.C("metering_point_id")),
-			// per member: after an owner change the number has a second entry (support ticket 66110076)
-			goqu.C("mid_pid").Eq(goqu.C("participant_id")),
-			goqu.C("mpfmid").Eq(goqu.C("metering_point_id")),
-			goqu.C("mpfpid").Eq(goqu.C("participant_id")),
-		).ToSQL()
-
-	if err != nil {
-		return nil, model.ErrFindMeter(err)
-	}
-	err = tx.SelectContext(ctx, &m, stmt)
-	if err != nil {
-		log.WithContext(ctx).WithError(err).WithField("SQL", "SELECT").Error("SQL statement failed")
-		return nil, model.ErrFindMeter(err)
-	}
-	return m, nil
-}
-
-func findMeteringById(ctx context.Context, tx *sqlx.DB, tenant string, meterId string) (*model.MeteringPoint, error) {
-	mode := model.S_ACTIVE
-	m, err := findMeteringByIdAndState(ctx, tx, tenant, []string{meterId}, &mode)
-	if err != nil {
-		return nil, err
-	}
-	if len(m) == 1 {
-		return m[0], nil
-	}
-	return nil, model.ErrFindMeter(errors.New("More as one active Meteringpoint was found"))
+	return selectMeteringPoints(ctx, tx, tenant, meterIds, meterFilter{participantId: &participantId})
 }
 
 func findMeteringByStatus(ctx context.Context, tx *sqlx.DB, tenant, meterId string, status model.StatusType) (*model.MeteringPoint, error) {
@@ -1151,11 +1076,29 @@ func findAssignedMetering(ctx context.Context, db *sqlx.DB, tenant string, meter
 }
 
 func findMeteringByIdAndState(ctx context.Context, db *sqlx.DB, tenant string, meterIds []string, status *model.StatusType) ([]*model.MeteringPoint, error) {
-	var m []*model.MeteringPoint
-
 	if len(meterIds) == 0 {
-		return m, fmt.Errorf("no metering points found for tenant %s", tenant)
+		return nil, fmt.Errorf("no metering points found for tenant %s", tenant)
 	}
+	// a status asks for the entry that is current (assigned) with that status; without one every entry matches
+	return selectMeteringPoints(ctx, db, tenant, meterIds, meterFilter{status: status, assigned: status != nil})
+}
+
+func findAssignedMeteringById(ctx context.Context, db *sqlx.DB, tenant string, meterIds []string) ([]*model.MeteringPoint, error) {
+	return selectMeteringPoints(ctx, db, tenant, meterIds, meterFilter{assigned: true})
+}
+
+// meterFilter narrows selectMeteringPoints: a member, a status of the metering point, only the current (assigned)
+// entry of a number. After an owner change a number has a second, moved entry (support ticket 66110076).
+type meterFilter struct {
+	participantId *string
+	status        *model.StatusType
+	assigned      bool
+}
+
+// selectMeteringPoints reads metering points of a tenant with the state of their entry and the current partition
+// factor; every entry is joined with its own state and factor (per member, not the other owner's).
+func selectMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string, meterIds []string, f meterFilter) ([]*model.MeteringPoint, error) {
+	var m []*model.MeteringPoint
 
 	stateStmt := pgDialect.From(TABLE_METERINGPOINT).
 		Select(
@@ -1181,57 +1124,14 @@ func findMeteringByIdAndState(ctx context.Context, db *sqlx.DB, tenant string, m
 		"mpfmid":            goqu.C("metering_point_id"),
 		"mpfpid":            goqu.C("participant_id"),
 	}
-	if status != nil {
-		whereClause["status"] = *status
+	if f.participantId != nil {
+		whereClause["participant_id"] = *f.participantId
+	}
+	if f.status != nil {
+		whereClause["status"] = *f.status
+	}
+	if f.assigned {
 		whereClause["state.flag"] = model.F_ASSIGNED
-	}
-
-	stmt, _, err := pgDialect.From(TABLE_METERINGPOINT, stateStmt.As("state"), partFactStmt.As("mpfpF3")).Select(&model.MeteringPoint{}).
-		Where(whereClause).
-		ToSQL()
-
-	if err != nil {
-		log.WithContext(ctx).WithError(err).WithField("tenant", tenant).Error("SQL statement failed")
-		return nil, model.ErrFindMeter(err)
-	}
-
-	err = db.SelectContext(ctx, &m, stmt)
-	if err != nil {
-		log.WithContext(ctx).WithError(err).WithField("SQL", "SELECT").Error("SQL statement failed")
-		return nil, model.ErrFindMeter(err)
-	}
-	return m, nil
-}
-
-func findAssignedMeteringById(ctx context.Context, db *sqlx.DB, tenant string, meterIds []string) ([]*model.MeteringPoint, error) {
-	var m []*model.MeteringPoint
-
-	stateStmt := pgDialect.From(TABLE_METERINGPOINT).
-		Select(
-			goqu.C("activesince"),
-			goqu.C("inactivesince"),
-			goqu.C("flag"),
-			goqu.C("metering_point_id").As("mid"),
-			goqu.C("participant_id").As("mid_pid")).
-		Where(goqu.C("tenant").Eq(tenant))
-
-	partFactStmt := pgDialect.From(TABLE_PARTITION_FACT_VIEW).
-		Select(
-			goqu.C("partFact"),
-			goqu.C("metering_point_id").As("mpfmid"),
-			goqu.C("participant_id").As("mpfpid")).
-		Where(goqu.C("tenant").Eq(tenant))
-
-	whereClause := goqu.Ex{
-		"metering_point_id": goqu.Op{"in": meterIds},
-		"tenant":            tenant,
-		"mid":               goqu.C("metering_point_id"),
-		// the entry's own state: after an owner change the moved entry (flag 0) would otherwise match the
-		// current entry's state and the lookup returned two rows (support ticket 66110076)
-		"mid_pid":    goqu.C("participant_id"),
-		"mpfmid":     goqu.C("metering_point_id"),
-		"mpfpid":     goqu.C("participant_id"),
-		"state.flag": model.F_ASSIGNED,
 	}
 
 	stmt, _, err := pgDialect.From(TABLE_METERINGPOINT, stateStmt.As("state"), partFactStmt.As("mpfpF3")).Select(&model.MeteringPoint{}).
@@ -1286,7 +1186,6 @@ func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string,
 			found, err := updateMeter.ScanVal(&participantId)
 
 			if err != nil {
-				log.WithContext(ctx).WithError(err).WithField("SQL", "UPDATE").Error("SQL statement failed")
 				return model.ErrUpdateMeter(err)
 			}
 
@@ -1309,7 +1208,6 @@ func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string,
 
 				_, err = updatePartFact.Exec()
 				if err != nil {
-					log.WithContext(ctx).WithError(err).WithField("SQL", "UPDATE").Error("SQL statement failed")
 					return model.ErrUpdateMeter(err)
 				}
 			}
@@ -1341,12 +1239,15 @@ func findMeteringPointsActivePeriod(ctx context.Context, db *sqlx.DB, tenant str
 		goqu.C("activesince").Lte(civil.DateOf(time.UnixMilli(inactiveSince))),
 		goqu.C("tenant").Eq(tenant))
 
-	stmt, _, _ := pgDialect.From(subStmt.As("a")).Select("metering_point_id").
+	stmt, _, err := pgDialect.From(subStmt.As("a")).Select("metering_point_id").
 		Where(goqu.I("inactivesince").Gte(civil.DateOf(time.UnixMilli(activeSince)))).
 		ToSQL()
+	if err != nil {
+		return nil, err
+	}
 
 	mIds := []string{}
-	err := db.Select(&mIds, stmt)
+	err = db.SelectContext(ctx, &mIds, stmt)
 	if err != nil {
 		log.WithContext(ctx).WithField("tenant", tenant).WithError(err).Error("SQL statement failed")
 		return nil, err

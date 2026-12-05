@@ -53,7 +53,7 @@ func (db *sqlDatabase) GetTariffHistory(ctx context.Context, tenant, id string) 
 	}
 
 	tariffHistory := []model.Tariff{}
-	err = db.db.Select(&tariffHistory, stmt)
+	err = db.db.SelectContext(ctx, &tariffHistory, stmt)
 	if (err != nil) || len(tariffHistory) == 0 {
 		log.WithContext(ctx).Errorf("GetTariffHistory err: %v", err)
 		return []model.Tariff{}, model.ErrGetTariff(err)
@@ -70,7 +70,7 @@ var pgDialect = goqu.Dialect("postgres")
 
 func GetTariff(ctx context.Context, db *sqlx.DB, tenant string) ([]model.Tariff, error) {
 	var tariff []model.Tariff
-	err := db.Select(&tariff, `SELECT id, name, "billingPeriod", "useVat", "vatInPercent", "accountNetAmount", "accountGrossAmount", "participantFee", "baseFee", "businessNr", version, type, "centPerKWh", discount, "freeKWh", "meteringPointFee", "meteringPointVat", "useMeteringPointFee", "vatSupplementaryText", `+
+	err := db.SelectContext(ctx, &tariff, `SELECT id, name, "billingPeriod", "useVat", "vatInPercent", "accountNetAmount", "accountGrossAmount", "participantFee", "baseFee", "businessNr", version, type, "centPerKWh", discount, "freeKWh", "meteringPointFee", "meteringPointVat", "useMeteringPointFee", "vatSupplementaryText", `+
 		`"useTimeTariff", "timeTariff1Active", "timeTariff1Name", "timeTariff1From", "timeTariff1To", "timeTariff1CentPerKWh", "timeTariff2Active", "timeTariff2Name", "timeTariff2From", "timeTariff2To", "timeTariff2CentPerKWh", `+
 		`"joiningFee", "joiningFeeUseVat", "joiningFeeVatInPercent", "joiningFeeText" `+
 		`FROM base.activetariff WHERE tenant = $1`, tenant)
@@ -213,7 +213,6 @@ func AddTariff(ctx context.Context, db *sqlx.DB, tenant, user string, tariff *mo
 		}
 		_, err = tx.Exec(stmt)
 		if err != nil {
-			log.WithContext(ctx).WithError(err).WithField("SQL", "INSERT").Error("SQL statement failed")
 			return model.ErrUpdateTariff(err)
 		}
 

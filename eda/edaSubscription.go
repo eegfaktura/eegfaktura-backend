@@ -20,41 +20,29 @@ import (
 )
 
 const (
-	Stornierung_nicht_moeglich                                        = 37
-	Zaehlpunkt_nicht_dem_Lieferanten_zugeordnet                       = 55
 	ZP_NOT_FOUND                                                      = 56
 	ZP_NOT_SUPPLIED                                                   = 57
-	Aenderung_Anforderung_akzeptiert                                  = 70
 	INVALID_REQUEST_DATA                                              = 76
-	Prozessdatum_falsch                                               = 82
 	COMPETING_PROCESSES                                               = 86
-	Kein_Smart_Meter                                                  = 90
-	Keine_Daten_im_angeforderten_Zeitraum_vorhanden                   = 94
 	MESSAGE_RECEIVED                                                  = 99
 	WRONG_ENERGY_DIRECTION                                            = 104
 	ZP_ALREADY_ASSIGNED                                               = 156
 	ZP_ALREADY_ASSIGNED_TO_AN_OPERATOR                                = 157
 	ZP_IS_NOT_ELIGIBLE                                                = 158
 	Zu_Prozessdatum_ZP_inaktiv_bzw_noch_kein_Geraet_eingebaut         = 159
-	Verteilmodell_entspricht_nicht_der_Vereinbarung                   = 160
 	CUSTOMER_HAS_REFUSED_DATA_RELEASE                                 = 172
 	CUSTOMER_DID_NOT_RESPOND_TO_DATA_RELEASE                          = 173
-	Angefragte_Daten_nicht_lieferbar                                  = 174
 	CONSENT_GRANTED                                                   = 175
 	Zustimmung_erfolgreich_entzogen                                   = 176
 	Keine_Datenfreigabe_vorhanden                                     = 177
-	Consent_existiert_bereits                                         = 178
 	ConsentID_abgelaufen                                              = 180
 	GemeinschaftsID_nicht_vorhanden                                   = 181
 	NO_REMOTELY_READABLE_METER_INSTALLED_YET                          = 182
 	SUM_OF_REPORTED_ALLOCATION_KEYS_EXCEEDS_100                       = 183
 	Kunde_hat_optiert                                                 = 184
 	Zaehlpunkt_befindet_sich_nicht_im_Bereich_der_Energiegemeinschaft = 185
-	ConsentID_und_Zaehlpunkt_passen_nicht_zusammen                    = 187
 	PARTICIPATION_FACTOR_OF_100_WOULD_BE_EXCEEDED                     = 188
-	Zaehlpunkt_ist_der_GemeinschaftsID_nicht_zugeordnet               = 189
 	TeilnahmeLimit_wird_ueberschritten                                = 196
-	CONSENT_WAS_WITHDRAWN                                             = 203
 	NO_STABLE_COMMUNICATION_POSSIBLE                                  = 204
 )
 
@@ -99,14 +87,13 @@ var (
 		1000: "Mail konnte nicht gesendet werden.",
 	}
 	REJECTED_INVALID_CODES = []int16{ZP_NOT_FOUND, ZP_NOT_SUPPLIED, INVALID_REQUEST_DATA, WRONG_ENERGY_DIRECTION,
-		ZP_ALREADY_ASSIGNED_TO_AN_OPERATOR, ZP_IS_NOT_ELIGIBLE, 159, 172, 173, 177, 181, 184, 185, 188, 196, NO_STABLE_COMMUNICATION_POSSIBLE}
+		ZP_ALREADY_ASSIGNED_TO_AN_OPERATOR, ZP_IS_NOT_ELIGIBLE, Zu_Prozessdatum_ZP_inaktiv_bzw_noch_kein_Geraet_eingebaut,
+		CUSTOMER_HAS_REFUSED_DATA_RELEASE, CUSTOMER_DID_NOT_RESPOND_TO_DATA_RELEASE, Keine_Datenfreigabe_vorhanden,
+		GemeinschaftsID_nicht_vorhanden, Kunde_hat_optiert, Zaehlpunkt_befindet_sich_nicht_im_Bereich_der_Energiegemeinschaft,
+		PARTICIPATION_FACTOR_OF_100_WOULD_BE_EXCEEDED, TeilnahmeLimit_wird_ueberschritten, NO_STABLE_COMMUNICATION_POSSIBLE}
 	REJECTED_VALID_CODES  = []int16{ZP_ALREADY_ASSIGNED}
 	REJECTED_IGNORE_CODES = []int16{COMPETING_PROCESSES}
 )
-
-//func InitEdaSubscription() {
-//	mqttclient.Subscribe(getSubsriptions()...)
-//}
 
 func InitEdaSubscription(ctx context.Context) {
 	mqttclient.Broker().Subscribe(getSubsriptions(ctx)...)
@@ -175,19 +162,12 @@ func getSubsriptions(ctx context.Context) []model.Subscriptions {
 func protocolCrMsgHandler(ctx context.Context, msg model.SubscribeMessage) {
 	logrus.WithField("tenant", msg.Tenant).Printf("Handle Subscriptions: %+v-%v", msg.Protocol, msg.MessageCode)
 
-	db, err := database.GetDB(ctx)
-	if err != nil {
-		logrus.WithField("tenant", msg.Tenant).Error(err)
+	db, ok := inboundDB(ctx, msg, "crmsg")
+	if !ok {
 		return
 	}
-
-	if !forReceivingRc(ctx, db, msg, "crmsg") {
-		return
-	}
-
-	eeg, err := db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
-	if err != nil {
-		logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+	eeg, ok := inboundEeg(ctx, db, msg)
+	if !ok {
 		return
 	}
 
@@ -214,19 +194,12 @@ func protocolCrReqPtHandler(ctx context.Context, msg model.SubscribeMessage) {
 		return
 	}
 
-	db, err := database.GetDB(ctx)
-	if err != nil {
-		logrus.WithField("tenant", msg.Tenant).Error(err)
+	db, ok := inboundDB(ctx, msg, "energyrequest")
+	if !ok {
 		return
 	}
-
-	if !forReceivingRc(ctx, db, msg, "energyrequest") {
-		return
-	}
-
-	eeg, err := db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
-	if err != nil {
-		logrus.WithField("error", err.Error()).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+	eeg, ok := inboundEeg(ctx, db, msg)
+	if !ok {
 		return
 	}
 
@@ -268,6 +241,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 	// that passed the receiving RC number check
 	var queueMails func()
 	checked := false
+	var db database.Database // set once the message passed the receiving RC number check (checked)
 	defer func() {
 		if checked && queueMails != nil {
 			queueMails()
@@ -291,7 +265,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 			consentId = completeMeters[0].consentId
 			status = model.ACTIVE
 			queueMails = func() {
-				if err := meteringPointPerformAnswerMsg(ctx, sendActivationMail, msg.Payload.EcId, meters, "Dein Zählpunkt ist aktiv", "zp-complete-mail-template.toml"); err != nil {
+				if err := meteringPointPerformAnswerMsg(ctx, db, sendActivationMail, msg.Payload.EcId, meters, "Dein Zählpunkt ist aktiv", "zp-complete-mail-template.toml"); err != nil {
 					logrus.WithField("tenant", msg.Tenant).Errorf("complete mail message for %+v return with error. %v", meters, err.Error())
 				}
 			}
@@ -337,7 +311,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 				status = model.PENDING
 				// one code per metering point of the message, one pass over all of them (261031-mm4)
 				queueMails = func() {
-					if err := meteringPointPerformAnswerMsg(ctx, sendActivationMail, msg.Payload.EcId, meters, "Aktivierung im Serviceportal", "activation-mail-template.toml"); err != nil {
+					if err := meteringPointPerformAnswerMsg(ctx, db, sendActivationMail, msg.Payload.EcId, meters, "Aktivierung im Serviceportal", "activation-mail-template.toml"); err != nil {
 						logrus.WithField("tenant", msg.Tenant).Errorf("Perform Answer Message %+v. %v", meters, err.Error())
 					}
 				}
@@ -353,30 +327,24 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 
 	case model.EBMS_ONLINE_REG_ABORT, model.EBMS_OFFLINE_REG_ABORT:
 		meters = msg.Payload.Meters()
-		//status = model.ABORTED
 		status = model.REJECTED
 	default:
 		return
 	}
 
-	db, err := database.GetDB(ctx)
-	if err != nil {
-		logrus.WithField("tenant", msg.Tenant).Error(err)
-		return
-	}
-
-	if !forReceivingRc(ctx, db, msg, "registration") {
+	var ok bool
+	if db, ok = inboundDB(ctx, msg, "registration"); !ok {
 		return
 	}
 	checked = true
 
-	eeg, err := db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
-	if err != nil {
-		logrus.WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+	eeg, ok := inboundEeg(ctx, db, msg)
+	if !ok {
 		return
 	}
 
 	if len(meters) > 0 && len(status) > 0 {
+		var err error
 		switch status {
 		case model.RESTORE:
 			if err = db.RestoreMeteringPointProcessState(ctx, eeg.Id, meters[0]); err != nil {
@@ -434,7 +402,7 @@ func protocolCmRevImpHandler(ctx context.Context, msg model.SubscribeMessage) {
 		// is until the grid operator answers (platform#238); notification and history only
 		eeg, err = db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
 		if err != nil {
-			logrus.WithField("tenant", msg.Tenant).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+			logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
 			return
 		}
 
@@ -449,7 +417,7 @@ func protocolCmRevImpHandler(ctx context.Context, msg model.SubscribeMessage) {
 		// persisted as a notification (see below) and stays visible to the user.
 		eeg, err = db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
 		if err != nil {
-			logrus.WithField("tenant", msg.Tenant).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+			logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
 			return
 		}
 		inactiveSince, mail, ok := revokeAfterAnswer(ctx, db, eeg.Id, msg, meters)
@@ -493,7 +461,7 @@ func protocolCmRevImpHandler(ctx context.Context, msg model.SubscribeMessage) {
 		// fetch the EEG for every answer, so answers without code 176 reach the history as well
 		eeg, err = db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
 		if err != nil {
-			logrus.WithField("tenant", msg.Tenant).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+			logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
 			return
 		}
 		// only code 176 (consent ended) revokes and notifies; other answers go to the history only
@@ -556,19 +524,12 @@ func protocolEcPrtChangeHandler(ctx context.Context, msg model.SubscribeMessage)
 		return
 	}
 
-	db, err := database.GetDB(ctx)
-	if err != nil {
-		logrus.Error(err)
+	db, ok := inboundDB(ctx, msg, "partfact")
+	if !ok {
 		return
 	}
-
-	if !forReceivingRc(ctx, db, msg, "partfact") {
-		return
-	}
-
-	eeg, err := db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
-	if err != nil {
-		logrus.Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+	eeg, ok := inboundEeg(ctx, db, msg)
+	if !ok {
 		return
 	}
 
@@ -609,7 +570,7 @@ func protocolEcPodListHandler(ctx context.Context, msg model.SubscribeMessage) {
 
 		eeg, err := zpListEeg(ctx, db, msg.Payload.EcId)
 		if err != nil {
-			logrus.Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+			logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
 			return
 		}
 		historyTenant = eeg.Id
@@ -664,6 +625,30 @@ func protocolEcPodListHandler(ctx context.Context, msg model.SubscribeMessage) {
 		return
 	}
 	_ = db.SaveHistory(historyTenant, msg.MessageCode, msg.Payload.ConversationId, "ADMIN", "IN", msg.Protocol, msg.Payload)
+}
+
+// inboundDB opens the database for an inbound message and checks its community id against the receiving RC number
+// (forReceivingRc); false when the message is to be dropped.
+func inboundDB(ctx context.Context, msg model.SubscribeMessage, process string) (database.Database, bool) {
+	db, err := database.GetDB(ctx)
+	if err != nil {
+		logrus.WithField("tenant", msg.Tenant).Error(err)
+		return nil, false
+	}
+	if !forReceivingRc(ctx, db, msg, process) {
+		return nil, false
+	}
+	return db, true
+}
+
+// inboundEeg finds the community an inbound message is for (by its community id, within a GEA by its metering points).
+func inboundEeg(ctx context.Context, db database.Database, msg model.SubscribeMessage) (*model.Eeg, bool) {
+	eeg, err := db.GetEegByEcIdAndMeters(ctx, msg.Payload.EcId, messageMeters(&msg.Payload))
+	if err != nil {
+		logrus.WithField("tenant", msg.Tenant).WithError(err).Errorf("can not fetch eeg with message -> conversation %s", msg.Payload.ConversationId)
+		return nil, false
+	}
+	return eeg, true
 }
 
 // forReceivingRc: an inbound message is processed only for a community id of the RC number it came in for (msg.Tenant,
@@ -780,13 +765,7 @@ func messageMeters(p *model.EbmsMessage) []string {
 	return meters
 }
 
-func meteringPointPerformAnswerMsg(ctx context.Context, sendMail services.SendMailFunc, ecId string, meterId []string, subject, templateConfigName string) error {
-
-	db, err := database.GetDB(context.Background())
-	if err != nil {
-		return err
-	}
-
+func meteringPointPerformAnswerMsg(ctx context.Context, db database.Database, sendMail services.SendMailFunc, ecId string, meterId []string, subject, templateConfigName string) error {
 	eeg, err := db.GetEegByEcIdAndMeters(ctx, ecId, meterId)
 	if err != nil {
 		return err

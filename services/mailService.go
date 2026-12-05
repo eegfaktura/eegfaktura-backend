@@ -186,8 +186,9 @@ func checkRejectedRecipients(rejected []string) error {
 	return nil
 }
 
-func sendHtmlInlineAttachment(sender, recipient, subject string, cc *string, htmlBody *bytes.Buffer, iContent []*Attachment, attachment *Attachment) error {
-	//conn, err := grpc.Dial(viper.GetString("services.mail-server"), grpc.WithTransportCredentials(insecure.NewCredentials()))
+// callMailServer connects to the mail server and hands the client to call, which sends one request; the reply is
+// evaluated the same way for every kind of mail.
+func callMailServer(call func(context.Context, protobuf.SendMailServiceClient) (*protobuf.SendMailReply, error)) error {
 	conn, err := grpc.NewClient(viper.GetString("services.mail-server"), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return err
@@ -201,6 +202,24 @@ func sendHtmlInlineAttachment(sender, recipient, subject string, cc *string, htm
 	ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
 	defer cancel()
 
+	r, err := call(ctx, c)
+	if err != nil {
+		return sendError(err)
+	}
+	log.Infof("Response from MAIL-SERVER: status %d, rejected recipients %d", r.GetStatus(), len(r.GetRejectedRecipients()))
+	if r == nil {
+		return errors.New("error Send Mail")
+	}
+	if r.Status == statusUnconfirmed {
+		return fmt.Errorf("%w (%s)", ErrMailUnconfirmed, r.GetMessage())
+	}
+	if r.Status != 200 {
+		return mailServerError(r.GetMessage())
+	}
+	return checkRejectedRecipients(r.GetRejectedRecipients())
+}
+
+func sendHtmlInlineAttachment(sender, recipient, subject string, cc *string, htmlBody *bytes.Buffer, iContent []*Attachment, attachment *Attachment) error {
 	inlineContent := []*protobuf.Attachment{}
 	for i := range iContent {
 		inlineContent = append(inlineContent, &protobuf.Attachment{
@@ -229,21 +248,9 @@ func sendHtmlInlineAttachment(sender, recipient, subject string, cc *string, htm
 		request.Cc = cc
 	}
 
-	r, err := c.SendMailWithInlineAttachment(ctx, request)
-	if err != nil {
-		return sendError(err)
-	}
-	log.Infof("Response from MAIL-SERVER: status %d, rejected recipients %d", r.GetStatus(), len(r.GetRejectedRecipients()))
-	if r == nil {
-		return errors.New("error Send Mail")
-	}
-	if r.Status == statusUnconfirmed {
-		return fmt.Errorf("%w (%s)", ErrMailUnconfirmed, r.GetMessage())
-	}
-	if r.Status != 200 {
-		return mailServerError(r.GetMessage())
-	}
-	return checkRejectedRecipients(r.GetRejectedRecipients())
+	return callMailServer(func(ctx context.Context, c protobuf.SendMailServiceClient) (*protobuf.SendMailReply, error) {
+		return c.SendMailWithInlineAttachment(ctx, request)
+	})
 }
 
 func SendMailWithAttachment(sender, recipient, subject string, cc *string, htmlBody *bytes.Buffer, attachment *Attachment) error {
@@ -251,18 +258,6 @@ func SendMailWithAttachment(sender, recipient, subject string, cc *string, htmlB
 	if err != nil {
 		return err
 	}
-	conn, err := grpc.Dial(viper.GetString("services.mail-server"), grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	if err := waitReady(conn); err != nil {
-		return err
-	}
-	c := protobuf.NewSendMailServiceClient(conn)
-
-	ctx, cancel := context.WithTimeout(context.Background(), mailTimeout)
-	defer cancel()
 
 	request := &protobuf.SendMailRequest{
 		Sender:    sender,
@@ -281,19 +276,7 @@ func SendMailWithAttachment(sender, recipient, subject string, cc *string, htmlB
 		request.Cc = cc
 	}
 
-	r, err := c.SendMail(ctx, request)
-	if err != nil {
-		return sendError(err)
-	}
-	log.Infof("Response from MAIL-SERVER: status %d, rejected recipients %d", r.GetStatus(), len(r.GetRejectedRecipients()))
-	if r == nil {
-		return errors.New("error Send Mail")
-	}
-	if r.Status == statusUnconfirmed {
-		return fmt.Errorf("%w (%s)", ErrMailUnconfirmed, r.GetMessage())
-	}
-	if r.Status != 200 {
-		return mailServerError(r.GetMessage())
-	}
-	return checkRejectedRecipients(r.GetRejectedRecipients())
+	return callMailServer(func(ctx context.Context, c protobuf.SendMailServiceClient) (*protobuf.SendMailReply, error) {
+		return c.SendMail(ctx, request)
+	})
 }

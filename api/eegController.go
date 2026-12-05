@@ -46,8 +46,6 @@ func InitEegRouter(r *mux.Router, db database.Database) *mux.Router {
 	s.HandleFunc("/user/get-user", middleware.Protect(h.getUser())).Methods("GET")
 	initMailTemplateRoutes(s, db)
 
-	//_ = InitUserRouter(s)
-
 	return r
 }
 
@@ -86,7 +84,7 @@ func (h *EegHandler) updateEEG() middleware.JWTHandlerFunc {
 		}
 
 		if err = h.db.UpdateEegPartial(r.Context(), tenant, e); err != nil {
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1002, model.UserText(err)))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(codeEegUpdateFailed, model.UserText(err)))
 			return
 		}
 		eeg, err := h.db.GetEegById(r.Context(), tenant)
@@ -208,7 +206,7 @@ func (h *EegHandler) uploadMasterData() middleware.JWTHandlerFunc {
 		// upload of 10 MB files.
 		var err error = r.ParseMultipartForm(10 << 20)
 		if err != nil {
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1050, err.Error()))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(codeImportForm, err.Error()))
 			return
 		}
 
@@ -217,7 +215,7 @@ func (h *EegHandler) uploadMasterData() middleware.JWTHandlerFunc {
 		file, handler, err := r.FormFile("masterdatafile")
 		if err != nil {
 			log.WithContext(r.Context()).WithField("tenant", tenant).Error(err)
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1051, err.Error()))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(codeImportFile, err.Error()))
 			return
 		}
 		defer func() { _ = file.Close() }()
@@ -232,7 +230,7 @@ func (h *EegHandler) uploadMasterData() middleware.JWTHandlerFunc {
 				return
 			}
 			log.WithContext(r.Context()).WithField("tenant", tenant).Error(err)
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1052, err.Error()))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(codeImportFailed, err.Error()))
 		} else {
 			log.WithContext(r.Context()).Info("Import File successful")
 			respondWithStatus(w, http.StatusNoContent)
@@ -268,13 +266,13 @@ func (h *EegHandler) exportMasterData() middleware.JWTHandlerFunc {
 
 		tariffMap, err := h.db.GetTariffNameMap(r.Context(), tenant)
 		if err != nil {
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1059, err.Error()))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(codeExportMasterdataRead, err.Error()))
 			return
 		}
 
 		tariffs, err := h.db.GetTariff(r.Context(), tenant)
 		if err != nil {
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1059, err.Error()))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(codeExportMasterdataRead, err.Error()))
 			return
 		}
 		joiningFees := map[string]float64{}
@@ -288,7 +286,7 @@ func (h *EegHandler) exportMasterData() middleware.JWTHandlerFunc {
 
 		if err != nil {
 			log.WithContext(r.Context()).Errorf("Create Energy Export: %v", err.Error())
-			respondWithHttpError(w, http.StatusInternalServerError, BadProcessError(1051, err.Error()))
+			respondWithHttpError(w, http.StatusInternalServerError, BadProcessError(codeExportFailed, err.Error()))
 			return
 		}
 		filename := fmt.Sprintf("%s-EEG-Masterdata-%s",
@@ -313,7 +311,7 @@ func (h *EegHandler) notifications() middleware.JWTHandlerFunc {
 
 		id, err := strconv.ParseInt(idStr, 10, 64)
 		if err != nil {
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1054, err.Error()))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(codeNotificationIdInvalid, err.Error()))
 			return
 		}
 
@@ -328,7 +326,7 @@ func (h *EegHandler) notifications() middleware.JWTHandlerFunc {
 
 		notifications, err := h.db.GetNotification(r.Context(), tenant, id, isAdmin())
 		if err != nil {
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1055, err.Error()))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(codeNotificationsRead, err.Error()))
 			return
 		}
 		respondWithJSON(w, http.StatusOK, notifications)
@@ -339,7 +337,7 @@ func (h *EegHandler) gridOperators() middleware.JWTHandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request, claims *middleware.PlatformClaims, tenant string) {
 		o, err := h.db.GetGridOperators(r.Context())
 		if err != nil {
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1055, err.Error()))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(codeGridOperatorsRead, err.Error()))
 			return
 		}
 		respondWithJSON(w, http.StatusOK, o)
