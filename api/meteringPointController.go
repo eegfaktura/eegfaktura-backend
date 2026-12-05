@@ -62,7 +62,6 @@ func (h *MeteringHandler) createMeteringPoint() middleware.JWTHandlerFunc {
 		var m model.MeteringPoint
 		err := json.NewDecoder(r.Body).Decode(&m)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to register metering point.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
@@ -149,7 +148,6 @@ func (h *MeteringHandler) updateMeteringPoint() middleware.JWTHandlerFunc {
 		m := model.MeteringPoint{}
 		err := json.NewDecoder(r.Body).Decode(&m)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to update metering point.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
@@ -188,7 +186,6 @@ func (h *MeteringHandler) updateMeteringPointPartial() middleware.JWTHandlerFunc
 		var v map[string]interface{}
 		err := json.NewDecoder(r.Body).Decode(&v)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to update partial participant.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
@@ -221,14 +218,12 @@ func (h *MeteringHandler) updateMeteringPointPartial() middleware.JWTHandlerFunc
 		}
 
 		if err := h.db.UpdateMeteringPointPartial(r.Context(), tenant, claims.Username, pId, mId, map[string]interface{}{column: value}); err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to update metering point.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrUpdateMeter(err))
 			return
 		}
 
 		updatedMeter, err := h.db.FindAssignedMeteringById(r.Context(), tenant, mId)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to update metering point.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrUpdateMeter(err))
 			return
 		}
@@ -245,7 +240,6 @@ func (h *MeteringHandler) updateMeteringPointId() middleware.JWTHandlerFunc {
 		var v map[string]interface{}
 		err := json.NewDecoder(r.Body).Decode(&v)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to update partial participant.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
@@ -257,14 +251,12 @@ func (h *MeteringHandler) updateMeteringPointId() middleware.JWTHandlerFunc {
 		}
 
 		if err := h.db.UpdateMeteringPointPartial(r.Context(), tenant, claims.Username, pId, mId, map[string]interface{}{"metering_point_id": value}); err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to update metering point.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrUpdateMeter(err))
 			return
 		}
 
 		updatedMeter, err := h.db.FindAssignedMeteringById(r.Context(), tenant, value)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to update metering point.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrUpdateMeter(err))
 			return
 		}
@@ -283,7 +275,6 @@ func (h *MeteringHandler) updateMeteringPointPartFact() middleware.JWTHandlerFun
 		}{}
 		err := json.NewDecoder(r.Body).Decode(&pf)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to update metering point partition factor.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
@@ -330,7 +321,6 @@ func (h *MeteringHandler) moveMeteringPoint() middleware.JWTHandlerFunc {
 		m := model.MeteringPoint{}
 		err := json.NewDecoder(r.Body).Decode(&m)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to move metering point.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
@@ -373,7 +363,6 @@ func (h *MeteringHandler) registerMeteringPoint() middleware.JWTHandlerFunc {
 
 		eeg, err := h.db.GetEegById(r.Context(), tenant)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to register metering point.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrGetEeg(err))
 			return
 		}
@@ -428,7 +417,6 @@ func (h *MeteringHandler) registerMeteringPoint() middleware.JWTHandlerFunc {
 			if request.From > 0 {
 				if err = h.db.UpdateMeteringPointPartial(r.Context(), tenant, claims.Username, participantId, meter.MeteringPoint,
 					map[string]interface{}{"registeredSince": meter.RegisteredSince}); err != nil {
-					log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to register metering point.")
 					respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrUpdateMeter(err))
 					return
 				}
@@ -463,14 +451,12 @@ func (h *MeteringHandler) requestMeteringPointValues() middleware.JWTHandlerFunc
 		}{}
 		err := json.NewDecoder(r.Body).Decode(&request)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to request metering point values.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
 
 		eeg, err := h.db.GetEegById(r.Context(), tenant)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to request metering point values.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrGetEeg(err))
 			return
 		}
@@ -698,7 +684,6 @@ func (h *MeteringHandler) requestRevokeMeteringPoint() middleware.JWTHandlerFunc
 		}{}
 		err := json.NewDecoder(r.Body).Decode(&request)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to revoke metering point.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
@@ -715,7 +700,6 @@ func (h *MeteringHandler) requestRevokeMeteringPoint() middleware.JWTHandlerFunc
 
 		eeg, err := h.db.GetEegById(r.Context(), tenant)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to revoke metering point.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrGetEeg(err))
 			return
 		}

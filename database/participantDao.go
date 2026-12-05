@@ -559,7 +559,6 @@ func confirmParticipant(ctx context.Context, db *sqlx.DB, username, participantI
 
 	_, err = db.ExecContext(ctx, sql)
 	if err != nil {
-		log.WithContext(ctx).WithField("SQL", "UPDATE").WithError(err).Error("SQL statement failed")
 		return model.ErrCompleteParticipant(err)
 	}
 	return nil
@@ -650,7 +649,6 @@ func saveParticipant(ctx context.Context, tx *sqlx.Tx, tenant, username string, 
 	).ToSQL()
 
 	if err != nil {
-		log.WithContext(ctx).WithField("STMT", "INSERT").WithError(err).Error("SQL statement failed")
 		return model.ErrRegisterParticipant(err)
 	}
 	_, err = tx.Exec(sql)

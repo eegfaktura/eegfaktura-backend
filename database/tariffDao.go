@@ -213,7 +213,6 @@ func AddTariff(ctx context.Context, db *sqlx.DB, tenant, user string, tariff *mo
 		}
 		_, err = tx.Exec(stmt)
 		if err != nil {
-			log.WithContext(ctx).WithError(err).WithField("SQL", "INSERT").Error("SQL statement failed")
 			return model.ErrUpdateTariff(err)
 		}
 

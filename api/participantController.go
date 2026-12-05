@@ -71,7 +71,6 @@ func (h *ParticipantHandler) updateParticipant() middleware.JWTHandlerFunc {
 		var t model.EegParticipant
 		err := json.NewDecoder(r.Body).Decode(&t)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to update participant.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
@@ -125,7 +124,6 @@ func (h *ParticipantHandler) updateParticipantPartial() middleware.JWTHandlerFun
 		var p map[string]interface{}
 		err := json.NewDecoder(r.Body).Decode(&p)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to update partial participant.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
@@ -165,7 +163,6 @@ func (h *ParticipantHandler) registerParticipant() middleware.JWTHandlerFunc {
 		var t model.EegParticipant
 		err := json.NewDecoder(r.Body).Decode(&t)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to register participant.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
@@ -195,7 +192,6 @@ func (h *ParticipantHandler) confirmParticipant() middleware.JWTHandlerFunc {
 
 		err := json.NewDecoder(r.Body).Decode(&meters)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to confirm participant.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrParseJson(err))
 			return
 		}
@@ -208,7 +204,6 @@ func (h *ParticipantHandler) confirmParticipant() middleware.JWTHandlerFunc {
 
 		eeg, err := h.db.GetEegById(r.Context(), tenant)
 		if err != nil {
-			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to confirm participant.")
 			respondWith(r.Context(), w, http.StatusBadRequest, tenant, model.ErrGetEeg(err))
 			return
 		}
