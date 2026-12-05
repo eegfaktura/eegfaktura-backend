@@ -15,19 +15,10 @@ import (
 	mqttclient "at.ourproject/vfeeg-backend/mqtt"
 	"github.com/gorilla/mux"
 	"github.com/jjeffery/civil"
-	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/guregu/null.v4"
 )
-
-func init() {
-	viper.Set("database.host", "localhost")
-	viper.Set("database.port", 6432)
-	viper.Set("database.user", "postgresuser")
-	viper.Set("database.password", "postgresPW")
-	viper.Set("database.dbname", "postgresdb")
-}
 
 func Test_registerParticipant(t *testing.T) {
 	registerObject := `{
