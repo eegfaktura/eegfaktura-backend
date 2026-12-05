@@ -32,7 +32,6 @@ type MeteringPointRepository interface {
 	FindMeteringByStatus(ctx context.Context, tenant, meterId string, status model.StatusType) (*model.MeteringPoint, error)
 	FindNewMeteringById(ctx context.Context, tenant string, meterId string) ([]*model.MeteringPoint, error)
 	FindInactiveMeteringById(ctx context.Context, tenant string, meterId string) ([]*model.MeteringPoint, error)
-	FindMeteringById(ctx context.Context, tenant string, meterId string) (*model.MeteringPoint, error)
 	FindAssignedMeteringById(ctx context.Context, tenant string, meterId string) (*model.MeteringPoint, error)
 	FindMeteringByIds(ctx context.Context, tenant string, meterIds []string) ([]*model.MeteringPoint, error)
 	FindMeteringPointsForTenant(ctx context.Context, tenant string) ([]*model.MeteringPoint, error)
@@ -87,10 +86,6 @@ func (db *sqlDatabase) FindNewMeteringById(ctx context.Context, tenant string, m
 
 func (db *sqlDatabase) FindInactiveMeteringById(ctx context.Context, tenant string, meterId string) ([]*model.MeteringPoint, error) {
 	return findInactiveMeteringById(ctx, db.db, tenant, meterId)
-}
-
-func (db *sqlDatabase) FindMeteringById(ctx context.Context, tenant string, meterId string) (*model.MeteringPoint, error) {
-	return findMeteringById(ctx, db.db, tenant, meterId)
 }
 
 func (db *sqlDatabase) FindAssignedMeteringById(ctx context.Context, tenant string, meterId string) (*model.MeteringPoint, error) {
@@ -1056,18 +1051,6 @@ func findMeteringByIds(ctx context.Context, db *sqlx.DB, tenant string, meterIds
 
 func findAllMeteringByTenant(ctx context.Context, tx *sqlx.DB, tenant, participantId string, meterIds []string) ([]*model.MeteringPoint, error) {
 	return selectMeteringPoints(ctx, tx, tenant, meterIds, meterFilter{participantId: &participantId})
-}
-
-func findMeteringById(ctx context.Context, tx *sqlx.DB, tenant string, meterId string) (*model.MeteringPoint, error) {
-	mode := model.S_ACTIVE
-	m, err := findMeteringByIdAndState(ctx, tx, tenant, []string{meterId}, &mode)
-	if err != nil {
-		return nil, err
-	}
-	if len(m) == 1 {
-		return m[0], nil
-	}
-	return nil, model.ErrFindMeter(errors.New("More as one active Meteringpoint was found"))
 }
 
 func findMeteringByStatus(ctx context.Context, tx *sqlx.DB, tenant, meterId string, status model.StatusType) (*model.MeteringPoint, error) {
