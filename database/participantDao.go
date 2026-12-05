@@ -670,6 +670,35 @@ func saveParticipant(ctx context.Context, tx *sqlx.Tx, tenant, username string, 
 	return nil
 }
 
+// partialTarget: where the structure of a "<structure>.<field>" path of a partial update lives. rowType tells the
+// rows of base.address apart; the insert model of the bank account carries the participant id.
+type partialTarget struct {
+	table         string
+	rowType       string
+	updateModel   func() interface{}
+	insertModel   func() interface{}
+	prepareInsert func(goqu.Record) goqu.Record
+}
+
+var partialTargets = map[string]partialTarget{
+	"billingAddress": {table: "base.address", rowType: "BILLING",
+		updateModel: func() interface{} { return &model.Address{} }, insertModel: func() interface{} { return &model.Address{} }},
+	"residentAddress": {table: "base.address", rowType: "RESIDENCE",
+		updateModel: func() interface{} { return &model.Address{} }, insertModel: func() interface{} { return &model.Address{} }},
+	"contact": {table: "base.contactdetail",
+		updateModel: func() interface{} { return &model.ContactInfo{} }, insertModel: func() interface{} { return &model.ContactInfo{} }},
+	"accountInfo": {table: "base.bankaccount",
+		updateModel: func() interface{} { return &model.BankInfo{} },
+		insertModel: func() interface{} {
+			return &struct {
+				model.BankInfo
+				ParticipantId string `json:"participant_id" db:"participant_id"`
+			}{}
+		},
+		// a member without bank account row: the new row needs an IBAN
+		prepareInsert: withEmptyIban},
+}
+
 func updateParticipantPartial(ctx context.Context, db *sqlx.DB, participantId, name string, value interface{}) error {
 
 	var stmt *goqu.UpdateDataset
@@ -707,45 +736,20 @@ func updateParticipantPartial(ctx context.Context, db *sqlx.DB, participantId, n
 
 	names := strings.Split(name, ".")
 	if len(names) == 2 {
-
-		fields[names[1]] = value
-		switch names[0] {
-		case "billingAddress":
-			var result model.Address
-			updateValues, err = buildRecordMap(&result, fields)
-			if err != nil {
-				return err
-			}
-			stmt = pgDialect.Update("base.address").
-				Where(goqu.Ex{"participant_id": goqu.V(participantId)}, goqu.Ex{"type": goqu.V("BILLING")})
-		case "residentAddress":
-			var result model.Address
-			updateValues, err = buildRecordMap(&result, fields)
-			if err != nil {
-				return err
-			}
-			stmt = pgDialect.Update("base.address").
-				Where(goqu.Ex{"participant_id": goqu.V(participantId)}, goqu.Ex{"type": goqu.V("RESIDENCE")})
-		case "contact":
-			var result model.ContactInfo
-			updateValues, err = buildRecordMap(&result, fields)
-			if err != nil {
-				return err
-			}
-			stmt = pgDialect.Update("base.contactdetail").
-				Where(goqu.Ex{"participant_id": goqu.V(participantId)})
-		case "accountInfo":
-			var result model.BankInfo
-			updateValues, err = buildRecordMap(&result, fields)
-			if err != nil {
-				return err
-			}
-
-			stmt = pgDialect.Update("base.bankaccount").
-				Where(goqu.Ex{"participant_id": goqu.V(participantId)})
-		default:
+		target, ok := partialTargets[names[0]]
+		if !ok {
 			return model.ErrUpdateParticipant(errors.New(fmt.Sprintf("Can not update structure of %s", name)))
 		}
+		fields[names[1]] = value
+		updateValues, err = buildRecordMap(target.updateModel(), fields)
+		if err != nil {
+			return err
+		}
+		where := []goqu.Expression{goqu.Ex{"participant_id": goqu.V(participantId)}}
+		if target.rowType != "" {
+			where = append(where, goqu.Ex{"type": goqu.V(target.rowType)})
+		}
+		stmt = pgDialect.Update(target.table).Where(where...)
 
 		sql, _, err = stmt.Set(updateValues).ToSQL()
 
@@ -791,47 +795,23 @@ func insertParticipantPartial(ctx context.Context, db *sqlx.DB, participantId, n
 
 	names := strings.Split(name, ".")
 	if len(names) == 2 {
-		fields["participant_id"] = participantId
-		fields[names[1]] = value
-
-		switch names[0] {
-		case "billingAddress":
-			var result model.Address
-			fields["type"] = "BILLING"
-			insertValues, err := buildRecordMap(&result, fields)
-			if err != nil {
-				return err
-			}
-			stmt = pgDialect.Insert("base.address").Rows(insertValues)
-		case "residentAddress":
-			var result model.Address
-			fields["type"] = "RESIDENCE"
-			insertValues, err := buildRecordMap(&result, fields)
-			if err != nil {
-				return err
-			}
-			stmt = pgDialect.Insert("base.address").Rows(insertValues)
-		case "contact":
-			var result model.ContactInfo
-			insertValues, err := buildRecordMap(&result, fields)
-			if err != nil {
-				return err
-			}
-			stmt = pgDialect.Insert("base.contactdetail").Rows(insertValues)
-		case "accountInfo":
-			result := struct {
-				model.BankInfo
-				ParticipantId string `json:"participant_id" db:"participant_id"`
-			}{}
-			insertValues, err := buildRecordMap(&result, fields)
-			if err != nil {
-				return err
-			}
-			// a member without bank account row: the new row needs an IBAN
-			stmt = pgDialect.Insert("base.bankaccount").Rows(withEmptyIban(insertValues))
-		default:
+		target, ok := partialTargets[names[0]]
+		if !ok {
 			return model.ErrInsertParticipant(errors.New(fmt.Sprintf("Can not update structure of %s", name)))
 		}
+		fields["participant_id"] = participantId
+		fields[names[1]] = value
+		if target.rowType != "" {
+			fields["type"] = target.rowType
+		}
+		insertValues, err := buildRecordMap(target.insertModel(), fields)
+		if err != nil {
+			return err
+		}
+		if target.prepareInsert != nil {
+			insertValues = target.prepareInsert(insertValues)
+		}
+		stmt = pgDialect.Insert(target.table).Rows(insertValues)
 		sql, _, _ = stmt.ToSQL()
 	} else {
 		return model.ErrInsertParticipant(errors.New(fmt.Sprintf("Can not update structure of %s", name)))
