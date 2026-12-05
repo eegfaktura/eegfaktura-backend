@@ -207,12 +207,7 @@ func TestProtcolCrMsgHandler(t *testing.T) {
 	err := json.Unmarshal([]byte(jsonString), &msg.Payload)
 	require.NoError(t, err)
 
-	//historyValue := map[string]interface{}{"meter": msg.Payload.Meter.MeteringPoint, "from": msg.Payload.Energy[0].Start, "to": msg.Payload.Energy[0].End}
-	//recorder.Mock.On(
-	//	"saveHistory", mock.Anything, "TE1000001", model.EBMS_ENERGY_FILE_RESPONSE, "AT003000202208191420233640008300242", "ADMIN", "IN", model.CR_MSG, historyValue).Return(nil)
-
 	protocolCrMsgHandler(context.Background(), msg)
-	//recorder.AssertExpectations(t)
 }
 
 func TestProtocolCrReqPtHandler(t *testing.T) {
@@ -255,13 +250,7 @@ func TestProtocolCrReqPtHandler(t *testing.T) {
 			err := json.Unmarshal([]byte(m.message), &msg.Payload)
 			require.NoError(t, err)
 
-			//recorder.Mock.On("saveNotification", mock.Anything, "TE1000001", msg.MessageCode, msg.Payload.Meters(), m.codes, model.CR_REQ_PT).Return(nil)
-			//// saveNotification(db *sqlx.DB, tenant string, code model.EbMsMessageType, meters []string, errCodes []int16, protocol model.EdaProtocol)
-			//
-			//recorder.Mock.On("saveHistory", mock.Anything, "TE1000001", msg.MessageCode, "AT003000202208191420233640008300242", "ADMIN", "IN", msg.Protocol, msg.Payload).Return(nil)
-
 			protocolCrReqPtHandler(context.Background(), msg)
-			//recorder.AssertExpectations(t)
 		})
 	}
 }
@@ -304,7 +293,6 @@ func TestProtocolEcReqOnlHandler(t *testing.T) {
 				require.Equal(t, meterId, m.MeteringPoint)
 				assert.Nil(t, m.State.ActiveSince.Ptr())
 				assert.Nil(t, m.State.InactiveSince.Ptr())
-				//assert.Equal(t, civil.DateFor(2025, 4, 24), m.State.InactiveSince.Date)
 				assert.Equal(t, model.INIT, m.ProcessState)
 				assert.Equal(t, model.S_INIT, m.Status)
 			},
@@ -429,7 +417,6 @@ func TestProtocolEcReqOnlHandler(t *testing.T) {
 				require.Equal(t, meterId, m.MeteringPoint)
 				assert.Nil(t, m.State.ActiveSince.Ptr())
 				assert.Nil(t, m.State.InactiveSince.Ptr())
-				//assert.Equal(t, civil.DateFor(2025, 4, 24), m.State.InactiveSince.Date)
 				assert.Equal(t, model.INIT, m.ProcessState)
 				assert.Equal(t, model.S_INIT, m.Status)
 			},
@@ -516,7 +503,6 @@ func TestProtocolCmRevImpHandler(t *testing.T) {
 	}
 	for _, m := range tests {
 		t.Run(m.name, func(t *testing.T) {
-			//jsonString := `{"conversationId":"RC100298202308171692252620000000321","messageId":"AT003000202308170810324070187796715","sender":"AT003000","receiver":"RC100298","messageCode":"ZUSTIMMUNG_ECON","requestId":"XV3VFJN2","responseData":[{"meteringPoint":"AT0030000000000000000000000459143","responseCode":[175]}]}`
 			msg := model.SubscribeMessage{
 				MessageCode: m.messageType,
 				Protocol:    model.CM_REV_IMP,
@@ -526,39 +512,7 @@ func TestProtocolCmRevImpHandler(t *testing.T) {
 			err := json.Unmarshal([]byte(m.message), &msg.Payload)
 			require.NoError(t, err)
 
-			//mockDb.Mock.ExpectBegin()
-			//stmt := "SELECT (.+) FROM \"base\".\"eeg\" WHERE (.+)"
-			//rows := sqlmock.NewRows([]string{"tenant", "name", "description", "businessNr", "legal", "gridoperator_name", "communityId", "gridoperator_code", "rcNumber", "area", "allocationMode",
-			//	"settlementInterval", "providerBusinessNr", "street", "streetNumber", "zip", "city", "phone", "email", "website", "iban", "owner", "sepa", "bankName",
-			//	"taxNumber", "vatNumber", "online", "contactPerson"}).
-			//	AddRow("TE1000001", "test-eeg", "", "", "verein", "Netz-Test", "CC00000000000002221212121212", "EE000001", "RC100130",
-			//		"LOCAL", "DYNAMIC", "MONTHLY", 0, "Solargasse", "1", "1111", "Solarcity", "", "", "", "", "Max Mustermann", false, "Bankname", "", "", false, "Max Mustermann")
-			//mockDb.Mock.ExpectQuery(stmt).WillReturnRows(rows)
-			//
-			//paRows := sqlmock.NewRows([]string{"participantNumber", "firstname", "lastname", "role", "businessRole", "titleBefore", "titleAfter", "participantSince",
-			//	"vatNumber", "taxNumber", "status", "createdBy"}).
-			//	AddRow("001", "Max", "Mustermann", "EEG_USER", "EEG_PRIVATE", "", "", time.Date(2024, 1, 1, 0, 0, 0, 0, time.Local),
-			//		"1234", "5678", "ACTIVE", "test")
-			//mockDb.Mock.ExpectQuery(`SELECT (.+) FROM "base"."participant" WHERE (.+)`).WillReturnRows(paRows)
-			//mockDb.Mock.ExpectQuery(`SELECT (.+) FROM "base"."contactdetail" WHERE (.+)`).WillReturnRows(sqlmock.NewRows([]string{"phone"}).AddRow("11"))
-			//mockDb.Mock.ExpectQuery(`SELECT (.+) FROM "base"."bankaccount" WHERE (.+)`).WillReturnRows(sqlmock.NewRows([]string{"iban"}).AddRow("11"))
-			//mockDb.Mock.ExpectQuery(`SELECT (.+) FROM "base"."address" WHERE (.+)`).WillReturnRows(sqlmock.NewRows([]string{"type"}).AddRow("11"))
-			//mockDb.Mock.ExpectQuery(`SELECT (.+) FROM "base"."address" WHERE (.+)`).WillReturnRows(sqlmock.NewRows([]string{"type"}).AddRow("11"))
-			//mockDb.Mock.ExpectQuery(`SELECT (.+) FROM "base"."meteringpoint"(.+)`).WillReturnRows(sqlmock.NewRows([]string{"metering_point_id"}).AddRow("1212"))
-
-			//mockDb.Mock.ExpectExec("UPDATE (.+)").WillReturnResult(sqlmock.NewResult(1, 1))
-
-			//recorder.Mock.On("saveNotification", map[string]interface{}{
-			//	"type":           msg.MessageCode,
-			//	"meteringPoints": []string{"AT0030000000000000000000030042666"},
-			//	"responseCodes":  m.codes,
-			//}, msg.Tenant, "EDA_PROCESS", "ADMIN").Return(nil)
-			//recorder.Mock.On("saveNotification", mock.Anything, "TE1000001", msg.MessageCode, []string{"AT0030000000000000000000030042666"}, m.codes, model.CM_REV_IMP).Return(nil)
-			//
-			//recorder.Mock.On("saveHistory", mock.Anything, "TE1000001", msg.MessageCode, "AT003000202403310311592520011775087", "ADMIN", "IN", model.CM_REV_IMP, msg.Payload).Return(nil)
-
 			protocolCmRevImpHandler(context.Background(), msg)
-			//recorder.AssertExpectations(t)
 
 		})
 	}

@@ -45,7 +45,6 @@ func TestMessageBroker_command(t *testing.T) {
 			msg:    []byte(`{"online": true}`),
 		}}},
 	}
-	//repository.InitRepositories()
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

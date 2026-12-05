@@ -33,9 +33,6 @@ func sendRegistrationForParticipation(eeg *model.Eeg, meter *model.MeteringPoint
 		ebmsMessage.Meter.Share = util.ToFixed(meter.AllocationFactor.Float64/100.0, 4)
 	}
 
-	//if err := SendEbmsMessage(ebmsMessage); err != nil {
-	//	return model.ErrEdaCommunication(err)
-	//}
 	Broker().SendMessage(ebmsMessage)
 	return nil
 }
@@ -51,9 +48,6 @@ var RequestingEnergyData = func(eeg *model.Eeg, meter *model.MeteringPoint, from
 	ebmsMessage.Timeline = &model.Timeline{From: fromDate, To: toDate}
 
 	log.WithField("tenant", eeg.Id).Info("Start Metering sync")
-	//if err := SendEbmsMessage(ebmsMessage); err != nil {
-	//	return err
-	//}
 
 	Broker().SendMessage(ebmsMessage)
 	return nil
@@ -77,9 +71,6 @@ var RevokeMeteringPoint = func(eeg *model.Eeg, meter *model.MeteringPoint, conse
 	ebmsMessage.Reason = reasonMsg
 
 	log.WithField("tenant", eeg.Id).Info("Revoke Meteringpoint")
-	//if err := SendEbmsMessage(ebmsMessage); err != nil {
-	//	return err
-	//}
 	Broker().SendMessage(ebmsMessage)
 	return nil
 }
@@ -97,9 +88,6 @@ func RequestingMeteringPointList(eeg *model.Eeg, receiver string, operators []st
 	ebmsMessage.Timeline = &model.Timeline{From: from, To: to}
 
 	log.WithField("tenant", eeg.Id).Info("Request MeteringPointList")
-	//if err := SendEbmsMessage(ebmsMessage); err != nil {
-	//	return model.ErrEdaCommunication(err)
-	//}
 	Broker().SendMessage(ebmsMessage)
 	RememberZpListRequester(eeg.CommunityId, eeg.Id)
 	return nil

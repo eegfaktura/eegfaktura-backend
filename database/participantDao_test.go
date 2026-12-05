@@ -159,25 +159,10 @@ func TestGetParticipant(t *testing.T) {
 			1, uuid.New(), "001")
 	mock.ExpectQuery("SELECT (.+) FROM \"base\".\"participant\" (.+)").WillReturnRows(participantRows)
 
-	//contactDetailsRows := sqlmock.NewRows([]string{"email", "phone"}).AddRow("mail@test.com", "+4325622 232311 32323")
-	//mock.ExpectQuery("SELECT (.+) FROM \"base\".\"contactdetail\" (.+)").WillReturnRows(contactDetailsRows)
-	//
-	//bankaccountRows := sqlmock.NewRows([]string{"iban", "owner"}).AddRow("AT12 3456 7987 9887 7765", "Sepp Huber")
-	//mock.ExpectQuery("SELECT (.+) FROM \"base\".\"bankaccount\" (.+)").WillReturnRows(bankaccountRows)
-	//
-	//addressRows := sqlmock.NewRows([]string{"city", "street", "streetNumber", "type", "zip"}).
-	//	AddRow("Solarcity", "Energieweg", "12a", "BILLING", "1234")
-	//mock.ExpectQuery("SELECT (.+) FROM \"base\".\"address\" (.+)").WillReturnRows(addressRows)
-	//
-	//addressResidenceRows := sqlmock.NewRows([]string{"city", "street", "streetNumber", "type", "zip"}).
-	//	AddRow("Solarcity", "Energieweg", "12a", "RESIDENCE", "1234")
-	//mock.ExpectQuery("SELECT (.+) FROM \"base\".\"address\" (.+)").WillReturnRows(addressResidenceRows)
-	//
 	meterRows := sqlmock.NewRows([]string{"city", "direction", "equipmentName", "equipmentNumber", "inverterid", "metering_point_id",
 		"modifiedAt", "modifiedBy", "registeredSince", "status", "street", "streetNumber", "tariff_id", "transformer", "zip"}).
 		AddRow("Solarcity", "GENERATOR", "", "", "", "AT0020001110000010011111001",
 			time.Now(), "admin", time.Now(), "NEW", "Energieweg", "12a", uuid.New(), "", "1234")
-	//mock.ExpectQuery("SELECT (.+) FROM \"base\".\"participant_meter_state\" (.+)").WillReturnRows(meterRows)
 
 	mock.ExpectQuery("SELECT (.+) FROM \"base\".\"meteringpoint\", (.+)").WillReturnRows(meterRows)
 
@@ -299,11 +284,6 @@ func Test_saveParticipant(t *testing.T) {
 		})
 	}
 }
-
-//func Test_findParticipantByMeteringPoint(t *testing.T) {
-//	_, err := FindParticipantByMeteringPoint(nil, "TE100110", "AT0020000000000000000000020793777")
-//	assert.NoError(t, err)
-//}
 
 func TestImportParticipant(t *testing.T) {
 

@@ -15,23 +15,6 @@ import (
 )
 
 func TestRegistrationForParticipation(t *testing.T) {
-	//_, err := NewMessageBrokerMock()
-	//require.NoError(t, err)
-
-	//messageBroker.Start()
-	//
-	//token := messageBroker.client.Connect()
-	//if token != nil {
-	//	token.Wait()
-	//	require.NoError(t, token.Error())
-	//}
-	//
-	//var currentMsg mqtt.Message
-	//var wg sync.WaitGroup
-	//messageBroker.client.Subscribe("eda/request", 1, func(c mqtt.Client, m mqtt.Message) {
-	//	currentMsg = m
-	//	wg.Done()
-	//})
 
 	broker, _ := Broker().Init(newMockClient)
 
@@ -168,16 +151,7 @@ func TestRegistrationForParticipation(t *testing.T) {
 }
 
 func TestChangePartitionFactor(t *testing.T) {
-	//_, err := NewMessageBrokerMock()
-	//require.NoError(t, err)
 
-	//messageBroker.Start()
-	//
-	//token := messageBroker.client.Connect()
-	//if token != nil {
-	//	token.Wait()
-	//	require.NoError(t, token.Error())
-	//}
 	broker, _ := Broker().Init(newMockClient)
 
 	var wg sync.WaitGroup

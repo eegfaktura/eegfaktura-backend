@@ -330,7 +330,6 @@ func Test_RegisterMeteringPoint(t *testing.T) {
 			mock.ExpectQuery(`SELECT "flag" FROM "base"."meteringpoint"`).WillReturnRows(sqlmock.NewRows([]string{"flag"}))
 			expectGridOperatorLookup(mock)
 			mock.ExpectExec("INSERT (.+) \"base\".\"meteringpoint\"").WillReturnResult(sqlmock.NewResult(1, 1))
-			//mock.Mock.ExpectExec("INSERT INTO \"base\".\"participant_meter_state\" (.+)").WillReturnResult(sqlmock.NewResult(1, 1))
 			mock.ExpectExec("INSERT INTO \"base\".\"metering_partition_factor\" (.+)").WillReturnResult(sqlmock.NewResult(1, 1))
 			mock.ExpectCommit()
 
@@ -674,7 +673,6 @@ func Test_MeteringPointIntegration(t *testing.T) {
 				pUnderTest := getParticipantUnderTest(t, "TestUser1")
 
 				assert.Equal(t, model.ACTIVE, pUnderTest.Status)
-				//assert.Equal(t, civil.Today(), pUnderTest.ParticipantSince.Date, pUnderTest.ParticipantSince.Date.String())
 			},
 		},
 		{
@@ -1006,8 +1004,6 @@ func Test_RegistrationProcess(t *testing.T) {
 	require.NoError(t, err)
 	assert.Less(t, 0, len(pp))
 
-	//expectedRegistrationDate := time.Now()
-
 	pUnderTest = findParticipantUnderTest(pp)
 	require.NotNil(t, pUnderTest)
 	require.Equal(t, model.ACTIVE, pUnderTest.Status)
@@ -1272,14 +1268,6 @@ func TestFindMeteringPointsForTenant(t *testing.T) {
 func TestFindMeteringPointsActivePeriod(t *testing.T) {
 	db, err := GetDB(context.Background())
 	require.NoError(t, err)
-
-	//from := int64(1713411836000) // Thu Apr 18 2024 05:43:56 GMT+0200 (Central European Summer Time)
-	//to := int64(1718682236000)   // Tue Jun 18 2024 05:43:56 GMT+0200 (Central European Summer Time)
-	//meters, err := FindMeteringPointsActivePeriod(db, "TE001006", from, to)
-	//require.NoError(t, err)
-	//require.Equal(t, 4, len(meters))
-	//
-	//fmt.Printf("MeteringPoints: %+v\n", meters)
 
 	type args struct {
 		from int64

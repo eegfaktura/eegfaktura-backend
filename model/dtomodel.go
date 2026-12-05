@@ -118,7 +118,6 @@ func StandardizeMeteringPointList(ml []Meter) []Meter {
 			return ml[0] // only one meteringpoint in meter list
 		}
 
-		//at := time.Date(2999, 12, 31, 23, 59, 59, 999, time.UTC).UnixMilli()
 		at := int64(0)
 		idx := 0
 		for i, m := range ml {

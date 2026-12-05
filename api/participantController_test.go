@@ -89,14 +89,6 @@ func Test_registerParticipant(t *testing.T) {
 	fmt.Printf("Part: %+v\n", p)
 }
 
-//func Test_ConfirmParticipant(t *testing.T) {
-//	participantId := "ea9942da-03da-11ee-b82b-5a985b4b033a"
-//	participant, err := database.QueryParticipant(participantId)
-//
-//	require.NoError(t, err)
-//	fmt.Printf("P: %+v\n", participant)
-//}
-
 func Test_confirmParticipantOnline(t *testing.T) {
 	fixToday(t, civil.Today()) // the expectations below count from the local day
 	type args struct {
@@ -139,10 +131,6 @@ func Test_confirmParticipantOnline(t *testing.T) {
 		}
 		return string(b)
 	}
-
-	//database.ConnectToDatabase = func() (*sqlx.DB, error) {
-	//	return openTestDb()
-	//}
 
 	claims := &middleware.PlatformClaims{Username: "test"}
 

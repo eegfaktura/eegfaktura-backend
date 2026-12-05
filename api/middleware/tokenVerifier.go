@@ -103,7 +103,6 @@ func GQLProtect(next http.Handler) http.Handler {
 		}
 		logging.SetClient(r.Context(), claims.Authorized)
 
-		//fmt.Printf("Claims: %+v\n", claims)
 		tenant := r.Header.Get("tenant")
 		if len(tenant) == 0 {
 			tenant = r.Header.Get("X-Tenant")

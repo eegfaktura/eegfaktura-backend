@@ -8,21 +8,6 @@ import (
 	"gopkg.in/guregu/null.v4"
 )
 
-//func (ts EegParticipantState) MarshalJSON() ([]byte, error) {
-//	type Alias EegParticipantState
-//	if ts.Since == nil {
-//		return json.Marshal(&ts)
-//	}
-//
-//	return json.Marshal(&struct {
-//		*Alias
-//		Since int64 `json:"since"`
-//	}{
-//		Alias: (*Alias)(&ts),
-//		Since: (*ts.Since).UnixMilli(),
-//	})
-//}
-
 type MeterState struct {
 	ActiveSince   civil.NullDate `json:"activeSince" goqu:"skipinsert"`
 	InactiveSince civil.NullDate `json:"inactiveSince" goqu:"skipinsert"`
@@ -202,13 +187,6 @@ type MeteringPoint struct {
 	TechCode null.String `json:"techCode,omitempty" db:"tech_code" goqu:"skipinsert,skipupdate"`
 	FuelCode null.String `json:"fuelCode,omitempty" db:"fuel_code" goqu:"skipinsert,skipupdate"`
 }
-
-//type MeteringPointOffline struct {
-//	*MeteringPoint
-//	Enabled        bool             `json:"enabled,omitempty"`
-//	ActivationMode RegistrationMode `json:"activationMode"`
-//	ActivationCode string           `json:"activationCode"`
-//}
 
 type ChangePartitionFactorRequest struct {
 	MeteringPoint  string        `json:"meter"`

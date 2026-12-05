@@ -104,10 +104,6 @@ var (
 	REJECTED_IGNORE_CODES = []int16{COMPETING_PROCESSES}
 )
 
-//func InitEdaSubscription() {
-//	mqttclient.Subscribe(getSubsriptions()...)
-//}
-
 func InitEdaSubscription(ctx context.Context) {
 	mqttclient.Broker().Subscribe(getSubsriptions(ctx)...)
 }
@@ -353,7 +349,6 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 
 	case model.EBMS_ONLINE_REG_ABORT, model.EBMS_OFFLINE_REG_ABORT:
 		meters = msg.Payload.Meters()
-		//status = model.ABORTED
 		status = model.REJECTED
 	default:
 		return
