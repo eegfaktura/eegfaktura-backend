@@ -2,6 +2,7 @@ package database
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -109,25 +110,34 @@ func TestBulkChange_applyLocksOnlyRequestedRows(t *testing.T) {
 	f.eeg(bxA, nil)
 	f.member(bulkFxMember{id: bxId("01"), tenant: bxA, number: "1", debit: sp("NONE")})
 	f.member(bulkFxMember{id: bxId("02"), tenant: bxA, number: "2", debit: sp("NONE")})
-	// keeps apply inside its transaction while the test edits
+	// keeps apply inside its transaction while the test edits: its write waits for an advisory lock the test holds
+	// (key gate) until the edits are done
+	const gate = 26120512
 	f.exec(`CREATE OR REPLACE FUNCTION base.bulk_test_slow() RETURNS trigger AS $$
-		BEGIN IF NEW.participant_id = '` + bxId("01") + `' THEN PERFORM pg_sleep(2); END IF; RETURN NEW; END
+		BEGIN IF NEW.participant_id = '` + bxId("01") + `' THEN PERFORM pg_advisory_xact_lock(` + strconv.Itoa(gate) + `); END IF; RETURN NEW; END
 		$$ LANGUAGE plpgsql`)
 	f.exec(`CREATE TRIGGER bulk_test_slow BEFORE UPDATE ON base.bankaccount FOR EACH ROW EXECUTE FUNCTION base.bulk_test_slow()`)
 	t.Cleanup(func() {
 		_, _ = testDB.DbInstance.Exec(`DROP TRIGGER IF EXISTS bulk_test_slow ON base.bankaccount`)
 		_, _ = testDB.DbInstance.Exec(`DROP FUNCTION IF EXISTS base.bulk_test_slow()`)
 	})
+	gateTx, err := testDB.DbInstance.Beginx()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = gateTx.Rollback() })
+	_, err = gateTx.Exec(`SELECT pg_advisory_xact_lock($1)`, gate)
+	require.NoError(t, err)
 
 	done := make(chan error, 1)
 	go func() {
 		_, err := f.apply(bxA, bxDebitWhereNone, []*model.BulkApplyItem{{ParticipantId: bxId("01"), ExpectedOld: sp("NONE"), ExpectedNew: sp("CORE")}})
 		done <- err
 	}()
+	// apply has reached the write when it waits for the gate (an advisory lock on one bigint key: objsubid 1)
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		var n int
-		require.NoError(t, testDB.DbInstance.Get(&n, `SELECT count(*) FROM pg_stat_activity WHERE wait_event = 'PgSleep'`))
+		require.NoError(t, testDB.DbInstance.Get(&n, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'
+			AND classid = 0 AND objid = $1 AND objsubid = 1 AND NOT granted`, gate))
 		if n > 0 {
 			break
 		}
@@ -156,6 +166,7 @@ func TestBulkChange_applyLocksOnlyRequestedRows(t *testing.T) {
 		assert.Equal(t, "55P03", string(pqErr.Code))
 	}
 
+	require.NoError(t, gateTx.Rollback()) // opens the gate
 	require.NoError(t, <-done)
 	assert.Equal(t, "CORE", *f.debitOf(bxId("01")))
 	assert.Equal(t, "NONE", *f.debitOf(bxId("02")))
