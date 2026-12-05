@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jjeffery/civil"
 	"github.com/stretchr/testify/require"
@@ -46,6 +45,10 @@ func Test_transformExcelData_golden(t *testing.T) {
 		row(zp(11), "CONSUMPTION", "Greta", "Gimel", "31.12.2020", "greta@example.org", "010", "REGISTERED", "30.4.2021", "100"),
 	}
 
+	// a fixed day of the import: with the real one, "today" and "1 January" are the same value every 1 January
+	importToday = func() civil.Date { return civil.DateFor(2026, 6, 15) }
+	t.Cleanup(func() { importToday = civil.Today })
+
 	for _, online := range []bool{false, true} {
 		f := buildImportSheetWithColumns(t, columns, rows)
 		participants, importLog := transformSheet(t, f, online)
@@ -66,10 +69,10 @@ func Test_transformExcelData_golden(t *testing.T) {
 	}
 }
 
-// normalizeGoldenDates replaces the dates that depend on the day of the run (today, 1 January of this year).
+// normalizeGoldenDates replaces the dates that depend on the day of the import (today, 1 January of this year).
 func normalizeGoldenDates(s string) string {
-	today := civil.Today().String()
-	s = strings.ReplaceAll(s, `"`+today+`"`, `"<today>"`)
-	s = strings.ReplaceAll(s, fmt.Sprintf(`"%04d-01-01"`, time.Now().Year()), `"<1 January>"`)
+	today := importToday()
+	s = strings.ReplaceAll(s, `"`+today.String()+`"`, `"<today>"`)
+	s = strings.ReplaceAll(s, fmt.Sprintf(`"%04d-01-01"`, today.Year()), `"<1 January>"`)
 	return regexp.MustCompile(`"<today>T[^"]*"`).ReplaceAllString(s, `"<today>"`)
 }

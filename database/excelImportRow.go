@@ -5,7 +5,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"time"
 
 	"at.ourproject/vfeeg-backend/model"
 	"github.com/jjeffery/civil"
@@ -136,6 +135,9 @@ func (r importRow) direction() (model.DirectionType, bool) {
 	}
 }
 
+// importToday is the day of the import; the golden test pins it (otherwise its dates collide on 1 January).
+var importToday = civil.Today
+
 // participantSince is "Mitglied seit" (older templates: "Dokument unterschrieben"), today without it.
 func (r importRow) participantSince() civil.NullDate {
 	memberSince := r.get("Mitglied seit", "member since")
@@ -146,7 +148,7 @@ func (r importRow) participantSince() civil.NullDate {
 		excelDate := civil.DateOf(parseExcelDate(memberSince))
 		return civil.NullDateFrom(&excelDate)
 	}
-	today := civil.Today()
+	today := importToday()
 	return civil.NullDateFrom(&today)
 }
 
@@ -154,12 +156,12 @@ func (r importRow) participantSince() civil.NullDate {
 // "registriert seit" (not "Mitglied seit", which belongs to the member), 1 January of this year without it.
 func (r importRow) registeredSince() civil.Date {
 	if r.s.online {
-		return civil.Today()
+		return importToday()
 	}
 	if regDateAt := r.get("registriert seit", "registriert since"); isDateCell(regDateAt) {
 		return civil.DateOf(parseExcelDate(regDateAt))
 	}
-	return civil.DateFor(time.Now().Year(), 1, 1)
+	return civil.DateFor(importToday().Year(), 1, 1)
 }
 
 func processStatus(state string) model.ProcessStatusType {

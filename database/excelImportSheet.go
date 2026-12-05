@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"at.ourproject/vfeeg-backend/model"
 	"github.com/jjeffery/civil"
@@ -139,7 +138,7 @@ func (s *importSheet) participant(r importRow, firstname, lastname, cpStatus str
 func (s *importSheet) meteringPoint(r importRow, meteringPointId string, role model.DirectionType, cpStatus string) *model.MeteringPoint {
 	givenGridOperator := strings.ToUpper(strings.TrimSpace(r.get("Netzbetreiber", "Grid Operator")))
 	gridOperatorId, gridOperatorNameValue := importGridOperator(meteringPointId, r.number, givenGridOperator, s.gridOperatorName, s.importLog)
-	firstOfYear := civil.DateFor(time.Now().Year(), 1, 1)
+	firstOfYear := civil.DateFor(importToday().Year(), 1, 1)
 	return &model.MeteringPoint{
 		GridOperatorId:   gridOperatorId,
 		GridOperatorName: gridOperatorNameValue,
