@@ -88,33 +88,18 @@ func verifyAndExtractClaims(ctx context.Context, token string) (*PlatformClaims,
 
 func GQLProtect(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		jwtToken, err := ParseBearerTokenFromHeader(r)
-		if err != nil {
-			logrus.WithContext(r.Context()).Printf("No Access_token in request or invalid Authorization: %v\n", err)
-			w.WriteHeader(http.StatusForbidden)
+		claims, verr := authenticate(r)
+		if verr != nil {
+			w.WriteHeader(verr.StatusCode)
 			return
 		}
 
-		claims, err := verifyAndExtractClaims(context.Background(), jwtToken)
-		if err != nil {
-			logrus.WithContext(r.Context()).WithError(err).Error("token verification failed")
+		tenant, ok := requestTenant(r, claims)
+		if !ok {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		logging.SetClient(r.Context(), claims.Authorized)
-
-		tenant := r.Header.Get("tenant")
-		if len(tenant) == 0 {
-			tenant = r.Header.Get("X-Tenant")
-		}
 		superuser := hasRole(claims.RealmAccess.Roles, "superuser")
-		if !superuser {
-			if contains(claims.Tenants, tenant) == false {
-				logrus.WithContext(r.Context()).Warn("tenant check failed")
-				w.WriteHeader(http.StatusUnauthorized)
-				return
-			}
-		}
 
 		// put it in context
 		ctx := context.WithValue(r.Context(), tenantCtxKey, strings.ToUpper(tenant))
@@ -134,32 +119,47 @@ func GQLProtect(next http.Handler) http.Handler {
 	})
 }
 
-func retrieveClaims(r *http.Request) (string, *PlatformClaims, error) {
+// authenticate reads and verifies the bearer token of the request: 403 without a usable Authorization header, 401
+// for a token that does not verify.
+func authenticate(r *http.Request) (*PlatformClaims, *VerifyError) {
 	jwtToken, err := ParseBearerTokenFromHeader(r)
 	if err != nil {
 		logrus.WithContext(r.Context()).WithError(err).Info("no access token in the request or invalid Authorization header")
-		return "", nil, &VerifyError{http.StatusForbidden, errors.New("no access token available")}
+		return nil, &VerifyError{http.StatusForbidden, errors.New("no access token available")}
 	}
 
 	claims, err := verifyAndExtractClaims(context.Background(), jwtToken)
 	if err != nil {
 		logrus.WithContext(r.Context()).WithError(err).Error("token verification failed")
-		return "", nil, &VerifyError{http.StatusUnauthorized, err}
+		return nil, &VerifyError{http.StatusUnauthorized, err}
 	}
 	logging.SetClient(r.Context(), claims.Authorized)
+	return claims, nil
+}
 
+// requestTenant is the tenant named by the request header; false when the token does not hold it (a superuser holds
+// every tenant).
+func requestTenant(r *http.Request, claims *PlatformClaims) (string, bool) {
 	tenant := r.Header.Get("tenant")
 	if len(tenant) == 0 {
 		tenant = r.Header.Get("X-Tenant")
 	}
-	superuser := hasRole(claims.RealmAccess.Roles, "superuser")
-	if !superuser {
-		if contains(claims.Tenants, tenant) == false {
-			logrus.WithContext(r.Context()).Warn("tenant check failed")
-			return tenant, nil, &VerifyError{http.StatusForbidden, errors.New("unauthorized access")}
-		}
+	if !hasRole(claims.RealmAccess.Roles, "superuser") && !contains(claims.Tenants, tenant) {
+		logrus.WithContext(r.Context()).Warn("tenant check failed")
+		return tenant, false
 	}
+	return tenant, true
+}
 
+func retrieveClaims(r *http.Request) (string, *PlatformClaims, error) {
+	claims, verr := authenticate(r)
+	if verr != nil {
+		return "", nil, verr
+	}
+	tenant, ok := requestTenant(r, claims)
+	if !ok {
+		return tenant, nil, &VerifyError{http.StatusForbidden, errors.New("unauthorized access")}
+	}
 	return tenant, claims, nil
 }
 
