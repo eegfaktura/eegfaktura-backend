@@ -19,6 +19,25 @@ this changelog highlights the changes relevant for overview and operations.
   on an advisory lock instead of a two-second `pg_sleep` window (12). Not done: the three free-text cleaners (9),
   whose different rules would change results if unified, and the two sources of "today" (10).
 
+- **Code quality, whole code** (full code-quality review 2026-12, 261205-mm3): no change of answers, bodies,
+  database writes or MQTT payloads. Removed: the unused parts of `util`, `userController`, `excel.proto` and
+  unused helpers and commented-out code (mm3-19, -20, -21). Tests: the EDA handler tests that asserted nothing
+  now assert the history and notification rows, empty tests are gone, every mqtt test has its own broker, the
+  unused viper `init()` of the api tests is gone (mm3-2, -17, -18). One response-code table in `eda` with named
+  codes (mm3-7); one inbound helper for the EDA handlers, their error logs now carry `err` and `tenant`, and the
+  database of the handler is passed on (mm3-6, -23 partly); one gRPC mail helper with `grpc.NewClient` (mm3-15);
+  one metering point select with filters (mm3-3); one table for the partial participant update (mm3-14); one
+  e-mail normalisation helper (mm3-22); one tail for the two partition factor endpoints (mm3-16); one
+  `authenticate` helper and one `toUpper` in the middleware, status codes unchanged (mm3-8 duplication, -24); the
+  bare `BadProcessError` codes are named, the answer is unchanged (mm3-13 naming); the planning of
+  `requestMeteringPointValues` is two pure functions with tests (mm3-11); `transformExcelData` is split into rows
+  and sheet, the import result is held by a golden test, the sheet is still streamed (mm3-12); the unused
+  `FindMeteringById` layer is removed and `ToSQL` errors are checked (mm3-4, -5 partly). A failed request is
+  logged once, at the edge (`respondWith`, ERROR with tenant, code and error): the duplicate logs of the handler and
+  of the DAO writes are gone (mm3-1). Not done: the status codes of the token check (mm3-8), the response shape
+  (mm3-13), `register-eeg` (mm3-9), the two mail systems (mm3-10), collapsing the remaining DAO layers (mm3-4),
+  context for the writing statements (mm3-5), the graph resolvers' database (mm3-23).
+
 ### Fixed
 - **Log field `conversationId` kept** (261205-mm1): the process history logs ("History message not serializable",
   "History message unreadable, entry skipped") carried the conversation id, which the field allow-list dropped; it
