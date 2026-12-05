@@ -761,7 +761,7 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 	if activeSince != nil {
 		keep := goqu.COALESCE(goqu.C("activesince"), *activeSince)
 		updateRecord["activesince"] = keep
-		if processState == model.ACTIVE && gridOperatorDate {
+		if gridOperatorDate { // only with ACTIVE (ActivateMeteringPointsByGridOperator)
 			// first activation of the entry (it was never active, status INIT is never set again): the date of the
 			// grid operator replaces a provisional one (platform#272); a re-activation (INACTIVE) keeps the first.
 			// The admin's PROCESSSTATUS update keeps an existing date as before.
