@@ -47,10 +47,15 @@ func respondWith(ctx context.Context, w http.ResponseWriter, httpCode int, tenan
 	switch e := data.(type) {
 	case *model.VfeegError:
 		log.WithContext(ctx).WithField("tenant", tenant).WithField("code", e.Code).WithError(e).Error(e.Error())
-		text := model.UserText(e)
-		respondWithHttpError(w, httpCode, &HttpError{Error: text, Code: e.Code, Message: text})
+		respondWithUserText(w, httpCode, e)
 		return
 	default:
 		respondWithJSON(w, httpCode, data)
 	}
+}
+
+// respondWithUserText answers with the code and the text of e for the user; the caller logs.
+func respondWithUserText(w http.ResponseWriter, httpCode int, e *model.VfeegError) {
+	text := model.UserText(e)
+	respondWithHttpError(w, httpCode, &HttpError{Error: text, Code: e.Code, Message: text})
 }

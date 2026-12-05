@@ -121,8 +121,7 @@ func (h *MeteringHandler) createMeteringPoint() middleware.JWTHandlerFunc {
 				ve.Code == model.ErrMeterActiveAtOtherParticipant(nil).Code) {
 				log.WithContext(r.Context()).WithField("tenant", tenant).WithField("code", ve.Code).
 					Warn("metering point already at this or another member")
-				text := model.UserText(ve)
-				respondWithHttpError(w, http.StatusConflict, &HttpError{Error: text, Code: ve.Code, Message: text})
+				respondWithUserText(w, http.StatusConflict, ve)
 				return
 			}
 			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to register metering point.")
@@ -834,8 +833,7 @@ func xmlChar(r rune) bool {
 // rejectRevoke answers a revoke request with invalid input: 400, logged once at warn (the input itself is not logged).
 func rejectRevoke(ctx context.Context, w http.ResponseWriter, tenant string, e *model.VfeegError) {
 	log.WithContext(ctx).WithField("tenant", tenant).WithField("code", e.Code).Warn("revoke refused: " + e.Error())
-	text := model.UserText(e)
-	respondWithHttpError(w, http.StatusBadRequest, &HttpError{Error: text, Code: e.Code, Message: text})
+	respondWithUserText(w, http.StatusBadRequest, e)
 }
 
 func (h *MeteringHandler) removeMeteringPoint() middleware.JWTHandlerFunc {
