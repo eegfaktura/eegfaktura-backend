@@ -20,41 +20,29 @@ import (
 )
 
 const (
-	Stornierung_nicht_moeglich                                        = 37
-	Zaehlpunkt_nicht_dem_Lieferanten_zugeordnet                       = 55
 	ZP_NOT_FOUND                                                      = 56
 	ZP_NOT_SUPPLIED                                                   = 57
-	Aenderung_Anforderung_akzeptiert                                  = 70
 	INVALID_REQUEST_DATA                                              = 76
-	Prozessdatum_falsch                                               = 82
 	COMPETING_PROCESSES                                               = 86
-	Kein_Smart_Meter                                                  = 90
-	Keine_Daten_im_angeforderten_Zeitraum_vorhanden                   = 94
 	MESSAGE_RECEIVED                                                  = 99
 	WRONG_ENERGY_DIRECTION                                            = 104
 	ZP_ALREADY_ASSIGNED                                               = 156
 	ZP_ALREADY_ASSIGNED_TO_AN_OPERATOR                                = 157
 	ZP_IS_NOT_ELIGIBLE                                                = 158
 	Zu_Prozessdatum_ZP_inaktiv_bzw_noch_kein_Geraet_eingebaut         = 159
-	Verteilmodell_entspricht_nicht_der_Vereinbarung                   = 160
 	CUSTOMER_HAS_REFUSED_DATA_RELEASE                                 = 172
 	CUSTOMER_DID_NOT_RESPOND_TO_DATA_RELEASE                          = 173
-	Angefragte_Daten_nicht_lieferbar                                  = 174
 	CONSENT_GRANTED                                                   = 175
 	Zustimmung_erfolgreich_entzogen                                   = 176
 	Keine_Datenfreigabe_vorhanden                                     = 177
-	Consent_existiert_bereits                                         = 178
 	ConsentID_abgelaufen                                              = 180
 	GemeinschaftsID_nicht_vorhanden                                   = 181
 	NO_REMOTELY_READABLE_METER_INSTALLED_YET                          = 182
 	SUM_OF_REPORTED_ALLOCATION_KEYS_EXCEEDS_100                       = 183
 	Kunde_hat_optiert                                                 = 184
 	Zaehlpunkt_befindet_sich_nicht_im_Bereich_der_Energiegemeinschaft = 185
-	ConsentID_und_Zaehlpunkt_passen_nicht_zusammen                    = 187
 	PARTICIPATION_FACTOR_OF_100_WOULD_BE_EXCEEDED                     = 188
-	Zaehlpunkt_ist_der_GemeinschaftsID_nicht_zugeordnet               = 189
 	TeilnahmeLimit_wird_ueberschritten                                = 196
-	CONSENT_WAS_WITHDRAWN                                             = 203
 	NO_STABLE_COMMUNICATION_POSSIBLE                                  = 204
 )
 
@@ -99,7 +87,10 @@ var (
 		1000: "Mail konnte nicht gesendet werden.",
 	}
 	REJECTED_INVALID_CODES = []int16{ZP_NOT_FOUND, ZP_NOT_SUPPLIED, INVALID_REQUEST_DATA, WRONG_ENERGY_DIRECTION,
-		ZP_ALREADY_ASSIGNED_TO_AN_OPERATOR, ZP_IS_NOT_ELIGIBLE, 159, 172, 173, 177, 181, 184, 185, 188, 196, NO_STABLE_COMMUNICATION_POSSIBLE}
+		ZP_ALREADY_ASSIGNED_TO_AN_OPERATOR, ZP_IS_NOT_ELIGIBLE, Zu_Prozessdatum_ZP_inaktiv_bzw_noch_kein_Geraet_eingebaut,
+		CUSTOMER_HAS_REFUSED_DATA_RELEASE, CUSTOMER_DID_NOT_RESPOND_TO_DATA_RELEASE, Keine_Datenfreigabe_vorhanden,
+		GemeinschaftsID_nicht_vorhanden, Kunde_hat_optiert, Zaehlpunkt_befindet_sich_nicht_im_Bereich_der_Energiegemeinschaft,
+		PARTICIPATION_FACTOR_OF_100_WOULD_BE_EXCEEDED, TeilnahmeLimit_wird_ueberschritten, NO_STABLE_COMMUNICATION_POSSIBLE}
 	REJECTED_VALID_CODES  = []int16{ZP_ALREADY_ASSIGNED}
 	REJECTED_IGNORE_CODES = []int16{COMPETING_PROCESSES}
 )
