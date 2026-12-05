@@ -308,7 +308,6 @@ func fetchEdaHistory(ctx context.Context, db *sqlx.DB, tenant, protocol string, 
 		return nil, err
 	}
 
-	//fmt.Printf("STMT: %v\n", stmt)
 	err = db.Select(&h, stmt)
 	if err != nil && err != dbsql.ErrNoRows {
 		logrus.WithContext(ctx).WithError(err).WithField("SQL", "SELECT").Error("Query History failed")
