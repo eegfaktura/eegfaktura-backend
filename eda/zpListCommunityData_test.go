@@ -78,7 +78,9 @@ func TestPodList_zoneLevelAndCodes(t *testing.T) {
 	zoneDropped := loggedAction(t, logged, "eda.podlist.zone_level_dropped")
 	require.Len(t, zoneDropped, 1, logged.String())
 	assert.Equal(t, "invalid ECZoneLevel 8", zoneDropped[0]["error.message"])
-	assert.Len(t, loggedAction(t, logged, "eda.podlist.ectype_mismatch"), 1, logged.String())
+	mismatch := loggedAction(t, logged, "eda.podlist.ectype_mismatch")
+	require.Len(t, mismatch, 1, logged.String())
+	assert.Contains(t, mismatch[0]["message"], "ECType PP, the community type GEA means GC")
 	// droppedCodes is the message of each code_dropped line since the last call
 	droppedCodes := func() []any {
 		var msgs []any
@@ -98,10 +100,12 @@ func TestPodList_zoneLevelAndCodes(t *testing.T) {
 	assert.NotContains(t, logged.String(), meter, "metering point number masked (eegfaktura-dev#56 #12)")
 	dropped := droppedCodes()
 	require.Len(t, dropped, 1)
-	assert.Contains(t, dropped[0], "TechCode")
+	assert.Contains(t, dropped[0], "invalid TechCode (11 characters)")
 	podList(5, ``, `,"techCode":"P V","fuelCode":"E;1"`)
 	assert.Equal(t, "PV/0123456789", codes(first))
-	assert.Len(t, droppedCodes(), 2, "TechCode and FuelCode")
+	dropped = droppedCodes()
+	require.Len(t, dropped, 2, "TechCode and FuelCode")
+	assert.Contains(t, fmt.Sprint(dropped...), "invalid FuelCode (3 characters)")
 	podList(6, ``, `,"techCode":"W.IND_1-A","fuelCode":"E002"`)
 	assert.Equal(t, "W.IND_1-A/E002", codes(first))
 

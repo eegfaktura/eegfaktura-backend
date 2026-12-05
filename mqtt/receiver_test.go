@@ -14,7 +14,7 @@ var multiGrid = map[model.AreaType]bool{model.BEG: true, model.P2P: true, model.
 
 // The grid operator receiving a message: from the metering point for BEG, P2P and EVA; every other type, and a
 // metering point without one, uses the operator from the community settings; without either nothing is sent.
-func TestGetReceiverFrom(t *testing.T) {
+func TestReceiverFor(t *testing.T) {
 	receiver := func(eeg *model.Eeg, meter *model.MeteringPoint) string {
 		r, err := ReceiverFor(eeg, meter)
 		assert.NoError(t, err, eeg.Area)

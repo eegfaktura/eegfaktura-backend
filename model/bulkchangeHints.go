@@ -9,8 +9,6 @@ import (
 
 // Uniqueness of the mandate reference (Fachliche Logik 6, F2/H4) and the hints H1–H10, L1–L3 (Fachliche Logik 8).
 
-func isDirectDebit(v null.String) bool { return IsDirectDebit(v.String) }
-
 // effectiveRef is the reference billing takes: the stored one, the member number only for NULL.
 func effectiveRef(ref, number null.String) string {
 	if ref.Valid {
@@ -39,7 +37,7 @@ func (e *bulkEvaluator) postRef(r *BulkRow) string {
 func (e *bulkEvaluator) refCountsAfter(rows []*BulkRow) map[string]int {
 	counts := map[string]int{}
 	for _, r := range rows {
-		if isDirectDebit(e.postDebit(r)) {
+		if IsDirectDebit(e.postDebit(r).String) {
 			if k := bulkNormRef(e.postRef(r)); k != "" {
 				counts[k]++
 			}
@@ -76,7 +74,7 @@ func (e *bulkEvaluator) uniqueness(rows []*BulkRow) {
 					continue
 				}
 				k := bulkNormRef(e.postRef(r))
-				if k != "" && (inRun[k] > 1 || isDirectDebit(r.member.DebitType) && e.taken(k, counts)) {
+				if k != "" && (inRun[k] > 1 || IsDirectDebit(r.member.DebitType.String) && e.taken(k, counts)) {
 					r.Class, r.Error, marked = BulkClassError, "F2", true
 				}
 			}
@@ -95,14 +93,14 @@ func (e *bulkEvaluator) hints(r *BulkRow) []string {
 	m, f := r.member, e.rule.Field
 	switch f {
 	case BulkDebitType, BulkMandateReference, BulkMandateDate:
-		debit := isDirectDebit(e.postDebit(r))
+		debit := IsDirectDebit(e.postDebit(r).String)
 		ref := e.postRef(r)
 		add(debit && !m.HasIban, "H1")
 		add(debit && strings.TrimSpace(ref) == "", "H2")
 		add(debit && bulkIsEmpty(e.post(r, BulkMandateDate, m.MandateDate)) && bulkIsEmpty(m.Since), "H3")
 		if f == BulkDebitType {
 			k := bulkNormRef(ref)
-			add(debit && !isDirectDebit(m.DebitType) && k != "" &&
+			add(debit && !IsDirectDebit(m.DebitType.String) && k != "" &&
 				(!ValidMandateReference(ref) || e.taken(k, e.refCounts)), "H4")
 			add(bulkNormRef(e.postDebit(r).String) == DebitB2B && strings.EqualFold(strings.TrimSpace(m.BusinessRole), "EEG_PRIVATE"), "H5")
 		}

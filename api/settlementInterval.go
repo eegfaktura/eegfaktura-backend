@@ -48,7 +48,8 @@ func (h *EegHandler) changeSettlementInterval() middleware.JWTHandlerFunc {
 			if errors.As(err, &tooLarge) {
 				message = "Die Anfrage ist zu groß"
 			}
-			refuseSettlementInterval(w, r, http.StatusBadRequest, 2000, message, log.Fields{log.ErrorKey: err})
+			refuseSettlementInterval(w, r, http.StatusBadRequest, model.ErrParseJson(nil).Code, message,
+				log.Fields{log.ErrorKey: err})
 			return
 		}
 		if !model.IsSettlementInterval(req.SettlementInterval) {
@@ -73,7 +74,7 @@ func (h *EegHandler) changeSettlementInterval() middleware.JWTHandlerFunc {
 				"Das Abrechnungsintervall ist bereits eingestellt", fields)
 			return
 		case errors.Is(err, database.ErrSettlementIntervalNoEeg):
-			refuseSettlementInterval(w, r, http.StatusBadRequest, 1001, "Die Gemeinschaft ist nicht angelegt", fields)
+			refuseSettlementInterval(w, r, http.StatusBadRequest, model.CodeEegNotFound, "Die Gemeinschaft ist nicht angelegt", fields)
 			return
 		case err != nil:
 			// no database text to the client

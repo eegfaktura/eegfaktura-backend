@@ -153,7 +153,7 @@ func planBankRow(m *BankMember, meterNames []string, match bankMatch) *BankRow {
 	r.NewText = maskIban(r.NewIban)
 	if compactIban(m.Iban.String) != r.NewIban {
 		r.Fields = append(r.Fields, bankFieldIban)
-		if isDirectDebit(m.DebitType) {
+		if IsDirectDebit(m.DebitType.String) {
 			r.Hints = append(r.Hints, bankHintDirectDebit)
 		}
 	}

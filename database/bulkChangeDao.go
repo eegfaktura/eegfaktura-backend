@@ -130,9 +130,9 @@ func bulkReadTx(ctx context.Context, db *sqlx.DB, fn func(ctx context.Context, t
 	return fn(ctx, tx)
 }
 
-// bulkWriteTx runs fn in one transaction (inTx, READ COMMITTED) under the statement timeout and deadline. Only the
-// COMMIT returns a plain error: whether it took effect is not certain, so it becomes 6108, not 6105; what names the
-// run in its text.
+// bulkWriteTx runs fn in one transaction (inTx, READ COMMITTED) under the statement timeout and deadline. fn must
+// return VfeegErrors: a plain error means the COMMIT failed, whose effect is not certain, so it becomes 6108, not
+// 6105; what names the run in its text.
 func bulkWriteTx(ctx context.Context, db *sqlx.DB, what string, fn func(ctx context.Context, tx *sqlx.Tx) error) error {
 	ctx, cancel := context.WithTimeout(ctx, bulkApplyDeadline)
 	defer cancel()

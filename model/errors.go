@@ -35,7 +35,8 @@ func PartialWrap(code int) func(err error) *VfeegError {
 	}
 }
 
-// HasCode tells whether err is a VfeegError with the code.
+// HasCode tells whether the outermost VfeegError of err has the code (a VfeegError wrapped in another one is not
+// looked at).
 func HasCode(err error, code int) bool {
 	var ve *VfeegError
 	return errors.As(err, &ve) && ve.Code == code
@@ -49,6 +50,9 @@ const (
 	CodeSettlementIntervalUnchanged = 1061
 	CodeSettlementIntervalRefused   = 1062
 	CodeSettlementIntervalFailed    = 1063
+
+	// The community (base.eeg) of the tenant does not exist.
+	CodeEegNotFound = 1001
 
 	CodeTariffLocked = 4003
 

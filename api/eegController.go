@@ -69,7 +69,7 @@ func (h *EegHandler) getEEG() middleware.JWTHandlerFunc {
 		}
 
 		if eeg == nil {
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1001, fmt.Sprintf("EEG %s is not existing yet!", tenant)))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(model.CodeEegNotFound, fmt.Sprintf("EEG %s is not existing yet!", tenant)))
 			return
 		}
 		respondWithJSON(w, http.StatusOK, eeg)

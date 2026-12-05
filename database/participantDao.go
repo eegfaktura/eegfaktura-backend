@@ -651,10 +651,9 @@ func saveParticipant(ctx context.Context, tx *sqlx.Tx, tenant, username string, 
 
 	err = registerMeteringPointsFunc(ctx, tx, tenant, username, participantId, participant.MeteringPoint)
 	if err != nil {
-		// a metering point active at another member keeps its code and text for the user (wrapped, errors.As would
-		// find the outer code)
-		var ve *model.VfeegError
-		if errors.As(err, &ve) && ve.Code == model.ErrMeterActiveAtOtherParticipant(nil).Code {
+		// a metering point active at another member keeps its code and text for the user (wrapped, HasCode would
+		// see the outer code)
+		if model.HasCode(err, model.ErrMeterActiveAtOtherParticipant(nil).Code) {
 			return err
 		}
 		return model.ErrRegisterParticipant(err)

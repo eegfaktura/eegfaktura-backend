@@ -295,8 +295,7 @@ func (h *ParticipantHandler) deleteParticipant() middleware.JWTHandlerFunc {
 		if err := h.db.DeleteParticipant(r.Context(), tenant, idStr); err != nil {
 			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to delete participant.")
 			status := http.StatusBadRequest
-			var ve *model.VfeegError
-			if errors.As(err, &ve) && ve.Code == model.ErrParticipantHasActivatedMeter(nil).Code {
+			if model.HasCode(err, model.ErrParticipantHasActivatedMeter(nil).Code) {
 				status = http.StatusConflict
 			}
 			respondWith(r.Context(), w, status, tenant, err)
