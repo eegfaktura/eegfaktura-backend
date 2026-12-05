@@ -73,14 +73,15 @@ func arrayToString(n []int16) string {
 	return strings.Join(IDs, ", ")
 }
 
-// historyRows counts the processhistory rows of a conversation; the test removes them afterwards.
+// historyRows counts the processhistory rows of a conversation under tenant (all tenants with ""); the test removes
+// them afterwards.
 func historyRows(t *testing.T, tenant, conversationId string) int {
 	t.Cleanup(func() {
 		_, err := testDB.DbInstance.Exec(`DELETE FROM base.processhistory WHERE "conversationId" = $1`, conversationId)
 		require.NoError(t, err)
 	})
 	var n int
-	require.NoError(t, testDB.DbInstance.Get(&n, `SELECT count(*) FROM base.processhistory WHERE tenant = $1 AND "conversationId" = $2`, tenant, conversationId))
+	require.NoError(t, testDB.DbInstance.Get(&n, `SELECT count(*) FROM base.processhistory WHERE ($1 = '' OR tenant = $1) AND "conversationId" = $2`, tenant, conversationId))
 	return n
 }
 
@@ -553,7 +554,8 @@ func TestProtocolCmRevImpHandler(t *testing.T) {
 			protocolCmRevImpHandler(context.Background(), msg)
 
 			// no community owns this RC number or metering point: nothing is recorded
-			assert.Equal(t, 0, historyRows(t, "TE1000001", msg.Payload.ConversationId))
+			// under no tenant: the handler records under the community's id, not msg.Tenant
+			assert.Equal(t, 0, historyRows(t, "", msg.Payload.ConversationId))
 		})
 	}
 
