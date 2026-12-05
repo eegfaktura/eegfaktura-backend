@@ -161,8 +161,7 @@ func (h *EegHandler) archiveTariff() middleware.JWTHandlerFunc {
 
 		if err := h.db.ArchiveTariff(r.Context(), tenant, idStr); err != nil {
 			status := http.StatusBadRequest
-			var ve *model.VfeegError
-			if errors.As(err, &ve) && ve.Code == 4003 {
+			if model.HasCode(err, model.CodeTariffLocked) {
 				status = http.StatusConflict // a bulk change of the community runs
 			}
 			respondWith(r.Context(), w, status, tenant, err)

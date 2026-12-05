@@ -52,13 +52,13 @@ func (h *EegHandler) changeSettlementInterval() middleware.JWTHandlerFunc {
 			return
 		}
 		if !model.IsSettlementInterval(req.SettlementInterval) {
-			refuseSettlementInterval(w, r, http.StatusBadRequest, 1060,
+			refuseSettlementInterval(w, r, http.StatusBadRequest, model.CodeSettlementIntervalInvalid,
 				"Ungültiges Abrechnungsintervall (erlaubt: MONTHLY, QUARTER, BIANNUAL, ANNUAL)", nil)
 			return
 		}
 		fields := log.Fields{"settlementInterval.new": req.SettlementInterval}
 		if err := model.CheckBillingState(req.BillingState); err != nil {
-			refuseSettlementInterval(w, r, http.StatusBadRequest, 1060, err.Error(), fields)
+			refuseSettlementInterval(w, r, http.StatusBadRequest, model.CodeSettlementIntervalInvalid, err.Error(), fields)
 			return
 		}
 
@@ -69,7 +69,8 @@ func (h *EegHandler) changeSettlementInterval() middleware.JWTHandlerFunc {
 		}
 		switch {
 		case errors.Is(err, database.ErrSettlementIntervalUnchanged):
-			refuseSettlementInterval(w, r, http.StatusBadRequest, 1061, "Das Abrechnungsintervall ist bereits eingestellt", fields)
+			refuseSettlementInterval(w, r, http.StatusBadRequest, model.CodeSettlementIntervalUnchanged,
+				"Das Abrechnungsintervall ist bereits eingestellt", fields)
 			return
 		case errors.Is(err, database.ErrSettlementIntervalNoEeg):
 			refuseSettlementInterval(w, r, http.StatusBadRequest, 1001, "Die Gemeinschaft ist nicht angelegt", fields)
@@ -77,12 +78,14 @@ func (h *EegHandler) changeSettlementInterval() middleware.JWTHandlerFunc {
 		case err != nil:
 			// no database text to the client
 			log.WithContext(r.Context()).WithFields(fields).WithError(err).
-				WithFields(log.Fields{"event.action": "eeg.settlement_interval.failed", "event.outcome": "failure", "code": 1063}).
+				WithFields(log.Fields{"event.action": "eeg.settlement_interval.failed", "event.outcome": "failure",
+					"code": model.CodeSettlementIntervalFailed}).
 				Error("settlement interval change failed")
-			respondWithHttpError(w, http.StatusInternalServerError, BadProcessError(1063, "Das Abrechnungsintervall konnte nicht geändert werden"))
+			respondWithHttpError(w, http.StatusInternalServerError, BadProcessError(model.CodeSettlementIntervalFailed,
+				"Das Abrechnungsintervall konnte nicht geändert werden"))
 			return
 		case !decision.Allowed && !req.DryRun:
-			refuseSettlementInterval(w, r, http.StatusConflict, 1062, decision.Message, fields)
+			refuseSettlementInterval(w, r, http.StatusConflict, model.CodeSettlementIntervalRefused, decision.Message, fields)
 			return
 		}
 

@@ -40,17 +40,17 @@ func InitBulkChangeRouter(r *mux.Router, db database.Database) *mux.Router {
 // bulkStatus maps the error codes of the bulk change to the HTTP status.
 func bulkStatus(code int) int {
 	switch code {
-	case 6100, 6101, 6102:
+	case model.CodeBulkRule, model.CodeBulkDuplicateItem, model.CodeBulkStalePreview:
 		return http.StatusBadRequest
-	case 6103:
+	case model.CodeBulkUnknownTenant:
 		return http.StatusNotFound
-	case 6106:
+	case model.CodeBulkNoUser:
 		return http.StatusForbidden
-	case 6107:
+	case model.CodeBulkTooLarge:
 		return http.StatusRequestEntityTooLarge
-	case 6108:
+	case model.CodeBulkOutcomeUnknown:
 		return http.StatusInternalServerError
-	case 6104:
+	case model.CodeBulkLocked:
 		return http.StatusConflict
 	}
 	return http.StatusInternalServerError
@@ -77,7 +77,7 @@ func respondOpsError(w http.ResponseWriter, r *http.Request, tenant string, err 
 	// logged once with the real error; the client gets a neutral text (respondWith would log a second time)
 	log.WithContext(r.Context()).WithField("tenant", tenant).WithField("code", ve.Code).WithError(err).Error("bulk change failed")
 	text := failed
-	if ve.Code == 6108 {
+	if ve.Code == model.CodeBulkOutcomeUnknown {
 		text = unclear
 	}
 	respondWithHttpError(w, status, &HttpError{Code: ve.Code, Error: text, Message: text})
