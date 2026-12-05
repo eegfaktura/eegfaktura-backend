@@ -124,7 +124,7 @@ func (h *MeteringHandler) createMeteringPoint() middleware.JWTHandlerFunc {
 				return
 			}
 			log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to register metering point.")
-			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(1111, err.Error()))
+			respondWithHttpError(w, http.StatusBadRequest, BadProcessError(codeRegisterMeteringPoint, err.Error()))
 			return
 		}
 

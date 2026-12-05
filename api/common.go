@@ -15,6 +15,20 @@ type HttpError struct {
 	Message string `json:"message"`
 }
 
+// Codes of the BadProcessError answers of the handlers. Several answers share a number (the web shows the text).
+const (
+	codeEegUpdateFailed       = 1002 // PUT /eeg
+	codeImportForm            = 1050 // POST /import/masterdata: multipart form unreadable
+	codeImportFile            = 1051 // POST /import/masterdata: no file in the form
+	codeExportFailed          = 1051 // GET /export/masterdata: workbook could not be created
+	codeImportFailed          = 1052 // POST /import/masterdata: the import failed
+	codeExportMasterdataRead  = 1059 // GET /export/masterdata: tariffs could not be read
+	codeNotificationIdInvalid = 1054 // GET /notifications/{id}: id is no number
+	codeNotificationsRead     = 1055 // GET /notifications/{id}: could not be read
+	codeGridOperatorsRead     = 1055 // GET /gridoperators: could not be read
+	codeRegisterMeteringPoint = 1111 // POST register metering point: refused
+)
+
 func BadProcessError(code int, message string) *HttpError {
 	return &HttpError{
 		code,
