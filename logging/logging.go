@@ -143,6 +143,7 @@ var allowedFields = map[string]bool{
 	"SQL": true, "STMT": true, "MSG": true, "PROTOCOL": true, "protocol": true,
 	"code": true, "command": true, "ecId": true, "participantId": true, "templates": true,
 	"sepaActiv": true, "settlementInterval": true,
+	"conversationId": true, // process history entry (database/notificationDao.go)
 	// settlement interval change (api/settlementInterval.go)
 	"event.reason": true, "settlementInterval.old": true, "settlementInterval.new": true, "settlementInterval.effectiveFrom": true,
 	// migration result (database/migrate.go)
