@@ -12,7 +12,12 @@ this changelog highlights the changes relevant for overview and operations.
 - **A rejection decided all its metering points by the codes of the whole message** (backend 261206-mm1,
   pre-existing): the codes of all `responseData` entries went into one list and one code decided status and stored
   code of every metering point (ABLEHNUNG with 188 for A and 203 for B: both INVALID with 188). Each metering
-  point now gets the outcome of its own codes; points with the same outcome are written together.
+  point now gets the outcome of its own codes; points with the same status and code are written together.
+  Visible changes for ordinary rejections (ABLEHNUNG): a message whose points get different codes now gives one
+  notification per group instead of one combined card; the same reason is no longer repeated once per point; code 86
+  (competing processes) now restores every point named with it, not only the first; code 156 now activates only the
+  point that carries it. New texts: 203 "Das Mitglied hat die Zustimmung im Netzbetreiber-Portal entzogen", 204
+  "Für den Zählpunkt ist derzeit keine ausreichend stabile Kommunikation möglich".
 - **Registration aborted by the grid operator stayed pending** (tracking eda-xp 261205-mm4, eda-xp#80): an abort
   (ABBRUCH_ECON/ABBRUCH_ECOF) names its metering points in `responseData` only, so the handler found none and wrote
   only the history entry. It now treats every named metering point exactly as a rejection does, by its own code

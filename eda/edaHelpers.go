@@ -183,7 +183,8 @@ func rejectionOutcome(codes []int16) statusChange {
 }
 
 // rejectionChanges decides every metering point named in responseData by its own codes and groups the points
-// with the same outcome (status and code) into one change (261206-mm1).
+// with the same status and stored code into one change (261206-mm1). The notification of a group shows the
+// codes of all its points, each once.
 func rejectionChanges(ebmsMessage *model.EbmsMessage) []statusChange {
 	var changes []statusChange
 	for _, rd := range ebmsMessage.ResponseData {
@@ -194,8 +195,13 @@ func rejectionChanges(ebmsMessage *model.EbmsMessage) []statusChange {
 		found := false
 		for i := range changes {
 			c := &changes[i]
-			if c.status == o.status && slices.Equal(c.codes, o.codes) { // equal codes give an equal outcome
+			if c.status == o.status && equalCode(c.statusCode, o.statusCode) {
 				c.meters = append(c.meters, rd.MeteringPoint)
+				for _, code := range o.codes {
+					if !slices.Contains(c.codes, code) {
+						c.codes = append(c.codes, code)
+					}
+				}
 				found = true
 				break
 			}
@@ -206,6 +212,10 @@ func rejectionChanges(ebmsMessage *model.EbmsMessage) []statusChange {
 		}
 	}
 	return changes
+}
+
+func equalCode(a, b *int16) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 func intersectCodes(expected, codes []int16) []int16 {

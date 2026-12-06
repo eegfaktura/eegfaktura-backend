@@ -89,4 +89,38 @@ func TestRegistrationRejection_everyMeteringPointGetsItsOwnCode(t *testing.T) {
 	require.NotNil(t, got.Code)
 	assert.Equal(t, int16(203), *got.Code)
 	assert.Equal(t, 1, historyRows(t, tenant, msg.Payload.ConversationId))
+
+	// one notification per group, each with the text of its own code
+	assert.Equal(t, 2, notificationRows(t, tenant, msg.MessageCode, ""))
+	assert.Equal(t, 1, notificationRows(t, tenant, msg.MessageCode, `{"meteringPoints": ["`+a+`"], "responseCodes": ["`+ECON_RESPONSE_CODES[188]+`"]}`))
+	assert.Equal(t, 1, notificationRows(t, tenant, msg.MessageCode, `{"meteringPoints": ["`+b+`"], "responseCodes": ["`+ECON_RESPONSE_CODES[203]+`"]}`))
+}
+
+// Points with the same status and stored code are one group even when their raw code lists differ: one write, one
+// notification, showing every code once.
+func TestRegistrationRejection_sameStatusAndCodeIsOneGroup(t *testing.T) {
+	const tenant = "TE000264"
+	const ecId = "AT00300000000TC000264000000000001"
+	const a, b = "AT0030000000000000000000000264001", "AT0030000000000000000000000264002"
+	insertCommunity(t, tenant, ecId, meteringPointRow{a, "INIT", "PENDING"}, meteringPointRow{b, "INIT", "PENDING"})
+
+	msg := handleEcReqOnl(t, tenant, ecId, model.EBMS_ONLINE_REG_REJECTION, model.EC_REQ_ONL, a+":159", b+":159,188")
+
+	for _, m := range []string{a, b} {
+		got := meteringPointOf(t, tenant, m)
+		assert.Equal(t, string(model.INVALID), got.State)
+		require.NotNil(t, got.Code)
+		assert.Equal(t, int16(159), *got.Code)
+	}
+	assert.Equal(t, 1, notificationRows(t, tenant, msg.MessageCode, ""))
+	assert.Equal(t, 1, notificationRows(t, tenant, msg.MessageCode, `{"meteringPoints": ["`+a+`", "`+b+`"], "responseCodes": ["`+ECON_RESPONSE_CODES[159]+`", "`+ECON_RESPONSE_CODES[188]+`"]}`))
+}
+
+// notificationRows counts the notifications of a type; with contains it counts those containing that JSON.
+func notificationRows(t *testing.T, tenant string, code model.EbMsMessageType, contains string) int {
+	t.Helper()
+	var n int
+	require.NoError(t, testDB.DbInstance.Get(&n, `SELECT count(*) FROM base.notification WHERE tenant = $1
+		AND notification->>'type' = $2 AND ($3 = '' OR notification::jsonb @> $3::jsonb)`, tenant, string(code), contains))
+	return n
 }

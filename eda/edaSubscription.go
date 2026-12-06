@@ -82,8 +82,8 @@ var (
 		188:  "Teilnahmefaktor von 100 % würde überschritten werden",
 		189:  "Zählpunkt ist der Gemeinschafts-ID nicht zugeordnet",
 		196:  "Teilnahme-Limit wird überschritten",
-		203:  "Zustimmung wurde entzogen",
-		204:  "Für ZP ist derzeit keine ausreichend stabile Kommunikation möglich",
+		203:  "Das Mitglied hat die Zustimmung im Netzbetreiber-Portal entzogen",
+		204:  "Für den Zählpunkt ist derzeit keine ausreichend stabile Kommunikation möglich",
 		1000: "Mail konnte nicht gesendet werden.",
 	}
 	REJECTED_INVALID_CODES = []int16{ZP_NOT_FOUND, ZP_NOT_SUPPLIED, INVALID_REQUEST_DATA, WRONG_ENERGY_DIRECTION,
@@ -329,7 +329,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 	}
 
 	if changes == nil {
-		changes = []statusChange{{status, statusCode, activeSince, meters, codes}}
+		changes = []statusChange{{status: status, statusCode: statusCode, activeSince: activeSince, meters: meters, codes: codes}}
 	}
 	for _, ch := range changes {
 		if len(ch.meters) > 0 && len(ch.status) > 0 {
@@ -338,7 +338,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 			case model.RESTORE:
 				for _, m := range ch.meters {
 					if err = db.RestoreMeteringPointProcessState(ctx, eeg.Id, m); err != nil {
-						logrus.WithError(err).Errorf("can not restore MeteringPointProcessState")
+						logrus.WithError(err).Errorf("can not restore MeteringPointProcessState of %s", m)
 					}
 				}
 			default:
