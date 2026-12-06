@@ -56,6 +56,10 @@ this changelog highlights the changes relevant for overview and operations.
   "History message unreadable, entry skipped") carried the conversation id, which the field allow-list dropped; it
   is on the list now.
 
+### Security
+- **OpenTelemetry 1.47.0** (Dependabot alert #40, GHSA-q7gw-24fr-5p69, medium): `go.opentelemetry.io/otel/trace`, `otel` and
+  `otel/metric` 1.44.0 → 1.47.0 (indirect, new indirect `otel/log`); no code change.
+
 ## [1.26.1] – 2026-12-03
 
 ### Fixed
