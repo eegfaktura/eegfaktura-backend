@@ -8,6 +8,26 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Fixed
+- **A rejection decided all its metering points by the codes of the whole message** (backend 261206-mm1,
+  pre-existing): the codes of all `responseData` entries went into one list and one code decided status and stored
+  code of every metering point (ABLEHNUNG with 188 for A and 203 for B: both INVALID with 188). Each metering
+  point now gets the outcome of its own codes; points with the same status and code are written together.
+  Visible changes for ordinary rejections (ABLEHNUNG): a message whose points get different codes now gives one
+  notification per group instead of one combined card; the same reason is no longer repeated once per point; code 86
+  (competing processes) now restores every point named with it, not only the first; code 156 now activates only the
+  point that carries it. New texts: 203 "Das Mitglied hat die Zustimmung im Netzbetreiber-Portal entzogen", 204
+  "Für den Zählpunkt ist derzeit keine ausreichend stabile Kommunikation möglich".
+- **Registration aborted by the grid operator stayed pending** (tracking eda-xp 261205-mm4, eda-xp#80): an abort
+  (ABBRUCH_ECON/ABBRUCH_ECOF) names its metering points in `responseData` only, so the handler found none and wrote
+  only the history entry. It now treats every named metering point exactly as a rejection does, by its own code
+  (203 consent withdrawn: rejected; 204 no stable communication: invalid; keep-active codes as in a rejection), and
+  saves the notification. Deploy the backend before or together with eda-xp#80, which delivers the community id;
+  before that, an abort without community id is dropped as before. The notification of type ABBRUCH_ECON/ECOF is
+  shown with text only after the eegfaktura-web PR of this release. Metering points that are already stuck in
+  PENDING from earlier aborts are not corrected automatically; operators find them with a read-only query (status
+  PENDING, older than 30 days).
+
 ### Changed
 - **Test data without personal data**: the test fixtures and one commented-out line carried the name, address, phone
   number and e-mail address of a real person; they now use example values (`Mustermann`, `Musterstraße`,
