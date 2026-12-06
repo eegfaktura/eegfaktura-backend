@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.27.0] – 2026-12-06
+
 ### Fixed
 - **A rejection decided all its metering points by the codes of the whole message** (backend 261206-mm1,
   pre-existing): the codes of all `responseData` entries went into one list and one code decided status and stored
