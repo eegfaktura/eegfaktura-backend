@@ -238,7 +238,7 @@ func getEegByEcId(ctx context.Context, tx *sqlx.DB, edId string) (*model.Eeg, er
 
 func insertEeg(ctx context.Context, db *sqlx.DB, tenant string, eeg *model.Eeg) error {
 
-	// Both registrations (gRPC, MQTT register-eeg) come through here: only a known community type (platform#229).
+	// The gRPC registration comes through here: only a known community type (platform#229).
 	if err := model.ValidateArea(eeg.Area); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidEeg, err)
 	}

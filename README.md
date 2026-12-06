@@ -113,8 +113,8 @@ go generate ./...
 
 ### Protobuf/gRPC
 
-The Go code of `proto/*.proto` is generated, not tracked. After changing one
-of them, regenerate it:
+The Go code of `proto/*.proto` is generated, not tracked. After changing a
+`.proto`, regenerate it:
 
 ```bash
 make generate
