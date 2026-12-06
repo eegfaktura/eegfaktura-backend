@@ -31,22 +31,22 @@ func Test_registerParticipant(t *testing.T) {
 		"titleBefore": "",
 		"titleAfter": "",
 		"residentAddress": {
-		"street": "Lambacherstraße",
+		"street": "Musterstraße",
 				"type": "RESIDENCE",
 				"city": "Haag am Hausruck",
 				"streetNumber": "39",
 				"zip": "4680"
 		},
 		"billingAddress": {
-		"street": "Lambacherstraße",
+		"street": "Musterstraße",
 				"type": "BILLING",
 				"city": "Haag am Hausruck",
 				"streetNumber": "39",
 				"zip": "4680"
 	},
 		"contact": {
-			"email": "obermueller.peter@gmail.com",
-			"phone": "06603611758"
+			"email": "max.mustermann@example.at",
+			"phone": "06600000000"
 	},
 		"accountInfo": {
 		"iban": "ATxxxxxxxxxxxxxxxxxx",
@@ -65,7 +65,7 @@ func Test_registerParticipant(t *testing.T) {
 	"direction": "CONSUMPTION",
 	"status": "NEW",
 	"meteringPoint": "AT0030000000000000000000000000011",
-	"street": "Lambacherstraße",
+	"street": "Musterstraße",
 	"streetNumber": "39",
 	"zip": "4680",
 	"city": "Haag am Hausruck"

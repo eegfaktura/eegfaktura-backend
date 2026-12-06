@@ -21,7 +21,7 @@ func TestRegisterParticipant(t *testing.T) {
 
 	db, mock := newMockDatabase(t)
 
-	participantJson := `{"businessRole":"EEG_PRIVATE","firstname":"Peter","lastname":"Obermüller","residentAddress":{"street":"Lambacherstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck","type":"RESIDENCE"},"contact":{"phone":"06603611758","email":"obermueller.peter@gmail.com"},"accountInfo":{},"optionals":{},"status":"NEW","id":"e98b8619-7b6a-4836-baff-5489fb539535","role":"EEG_USER","billingAddress":{"street":"Lambacherstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck","type":"BILLING"},"meters":[{"direction":"CONSUMPTION","status":"NEW","meteringPoint":"AT48124817243712897412","participantId":"e98b8619-7b6a-4836-baff-5489fb539535","tariffId":"a48d1990-a5a2-40c9-8d0a-77bed8e7dbcd","street":"Lambacherstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck"}]}`
+	participantJson := `{"businessRole":"EEG_PRIVATE","firstname":"Peter","lastname":"Mustermann","residentAddress":{"street":"Musterstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck","type":"RESIDENCE"},"contact":{"phone":"06600000000","email":"max.mustermann@example.at"},"accountInfo":{},"optionals":{},"status":"NEW","id":"e98b8619-7b6a-4836-baff-5489fb539535","role":"EEG_USER","billingAddress":{"street":"Musterstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck","type":"BILLING"},"meters":[{"direction":"CONSUMPTION","status":"NEW","meteringPoint":"AT48124817243712897412","participantId":"e98b8619-7b6a-4836-baff-5489fb539535","tariffId":"a48d1990-a5a2-40c9-8d0a-77bed8e7dbcd","street":"Musterstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck"}]}`
 
 	var p model.EegParticipant
 	err := json.NewDecoder(strings.NewReader(participantJson)).Decode(&p)
@@ -216,7 +216,7 @@ func Test_saveParticipant(t *testing.T) {
 	mDB, mock, err := sqlmock.New()
 	require.NoError(t, err)
 
-	participantJson := `{"businessRole":"EEG_PRIVATE","firstname":"Peter","lastname":"Obermüller","residentAddress":{"street":"Lambacherstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck","type":"RESIDENCE"},"contact":{"phone":"06603611758","email":"obermueller.peter@gmail.com"},"accountInfo":{},"optionals":{},"status":"NEW","id":"e98b8619-7b6a-4836-baff-5489fb539535","role":"EEG_USER","billingAddress":{"street":"Lambacherstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck","type":"BILLING"},"meters":[{"direction":"CONSUMPTION","status":"NEW","meteringPoint":"AT48124817243712897412","participantId":"e98b8619-7b6a-4836-baff-5489fb539535","tariffId":"a48d1990-a5a2-40c9-8d0a-77bed8e7dbcd","street":"Lambacherstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck"}]}`
+	participantJson := `{"businessRole":"EEG_PRIVATE","firstname":"Peter","lastname":"Mustermann","residentAddress":{"street":"Musterstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck","type":"RESIDENCE"},"contact":{"phone":"06600000000","email":"max.mustermann@example.at"},"accountInfo":{},"optionals":{},"status":"NEW","id":"e98b8619-7b6a-4836-baff-5489fb539535","role":"EEG_USER","billingAddress":{"street":"Musterstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck","type":"BILLING"},"meters":[{"direction":"CONSUMPTION","status":"NEW","meteringPoint":"AT48124817243712897412","participantId":"e98b8619-7b6a-4836-baff-5489fb539535","tariffId":"a48d1990-a5a2-40c9-8d0a-77bed8e7dbcd","street":"Musterstraße","streetNumber":"39","zip":"4680","city":"Haag am Hausruck"}]}`
 
 	var p model.EegParticipant
 	err = json.NewDecoder(strings.NewReader(participantJson)).Decode(&p)
@@ -523,7 +523,7 @@ func TestUpdateParticipant1(t *testing.T) {
 						BusinessRole:          "EEG_PRIVATE",
 						Role:                  "EEG_USER",
 						FirstName:             "Peter",
-						LastName:              "Obermüller",
+						LastName:              "Mustermann",
 						TitleBefore:           null.String{},
 						TitleAfter:            null.String{},
 						ParticipantSince:      civil.NullDate{},

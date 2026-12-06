@@ -186,7 +186,7 @@ func createEbmsMessage(eeg *model.Eeg, receiver string, code model.EbMsMessageTy
 		Sender:   strings.ToUpper(eeg.RcNumber),
 		Receiver: receiver,
 		//Sender:      strings.ToUpper("sepp.gaug"),
-		//Receiver:    "obermueller.peter",
+		//Receiver:    "max.mustermann",
 		MessageCode: code,
 		EcId:        eeg.CommunityId,
 	}
