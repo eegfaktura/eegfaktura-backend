@@ -326,8 +326,15 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 		status = model.INIT
 
 	case model.EBMS_ONLINE_REG_ABORT, model.EBMS_OFFLINE_REG_ABORT:
-		meters = msg.Payload.Meters()
+		// the abort is a notification: its metering points and codes are in responseData (261205-mm4)
+		if len(meters) == 0 {
+			meters = msg.Payload.Meters()
+		}
 		status = model.REJECTED
+		if len(codes) > 0 {
+			c := rejectionCode(codes)
+			statusCode = &c
+		}
 	default:
 		return
 	}

@@ -8,6 +8,13 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Fixed
+- **Registration aborted by the grid operator stayed pending** (tracking eda-xp 261205-mm4, eda-xp#80): an abort
+  (ABBRUCH_ECON/ABBRUCH_ECOF) names its metering points in `responseData` only, so the handler found none and wrote
+  only the history entry. It now sets the named metering points to rejected (with the response code, as for a
+  rejection) and saves the notification. Deploy the backend first or together with eda-xp#80, which delivers the
+  community id; before that, an abort without community id is dropped as before.
+
 ### Changed
 - **Test data without personal data**: the test fixtures and one commented-out line carried the name, address, phone
   number and e-mail address of a real person; they now use example values (`Mustermann`, `Musterstraße`,
