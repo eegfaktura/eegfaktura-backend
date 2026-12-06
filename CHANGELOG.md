@@ -15,9 +15,13 @@ this changelog highlights the changes relevant for overview and operations.
   point now gets the outcome of its own codes; points with the same outcome are written together.
 - **Registration aborted by the grid operator stayed pending** (tracking eda-xp 261205-mm4, eda-xp#80): an abort
   (ABBRUCH_ECON/ABBRUCH_ECOF) names its metering points in `responseData` only, so the handler found none and wrote
-  only the history entry. It now sets the named metering points to rejected (with the response code, as for a
-  rejection) and saves the notification. Deploy the backend first or together with eda-xp#80, which delivers the
-  community id; before that, an abort without community id is dropped as before.
+  only the history entry. It now treats every named metering point exactly as a rejection does, by its own code
+  (203 consent withdrawn: rejected; 204 no stable communication: invalid; keep-active codes as in a rejection), and
+  saves the notification. Deploy the backend before or together with eda-xp#80, which delivers the community id;
+  before that, an abort without community id is dropped as before. The notification of type ABBRUCH_ECON/ECOF is
+  shown with text only after the eegfaktura-web PR of this release. Metering points that are already stuck in
+  PENDING from earlier aborts are not corrected automatically; operators find them with a read-only query (status
+  PENDING, older than 30 days).
 
 ### Changed
 - **Test data without personal data**: the test fixtures and one commented-out line carried the name, address, phone
