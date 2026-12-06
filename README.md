@@ -38,7 +38,7 @@ golang-migrate + Atlas · Eclipse Paho (MQTT) · Keycloak/OIDC (JWT) · Viper ·
    ```bash
    go mod download
    ```
-3. Generate the gRPC code and the registration model (not tracked; protoc must be on the `PATH`, the
+3. Generate the gRPC code (not tracked; protoc must be on the `PATH`, the
    generators are installed at the versions in `go.mod`):
    ```bash
    make tools generate
@@ -113,8 +113,8 @@ go generate ./...
 
 ### Protobuf/gRPC
 
-The Go code of `proto/*.proto` and `model/registration.schema.json` is generated, not tracked. After changing one
-of them, regenerate it:
+The Go code of `proto/*.proto` is generated, not tracked. After changing a
+`.proto`, regenerate it:
 
 ```bash
 make generate
