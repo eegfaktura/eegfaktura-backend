@@ -7,14 +7,14 @@ WORKDIR /usr/src/app
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 # the code generators at the versions in go.mod, as the CI builds with (never @latest)
-RUN go install google.golang.org/protobuf/cmd/protoc-gen-go google.golang.org/grpc/cmd/protoc-gen-go-grpc     github.com/atombender/go-jsonschema
+RUN go install google.golang.org/protobuf/cmd/protoc-gen-go google.golang.org/grpc/cmd/protoc-gen-go-grpc
 
 COPY . .
 
 ENV PATH="/go/bin:${PATH}"
 
 # Codegen muss VOR `go mod tidy` / `go install ./...` / `go build` laufen (generierter Code ist
-# nicht eingecheckt): `make generate` erzeugt das protobuf-Package und model/registration_model.go,
+# nicht eingecheckt): `make generate` erzeugt das protobuf-Package,
 # wie in der CI. Ohne sie fehlt das Package proto (tidy scheitert) bzw. `undefined: protobuf.*`.
 RUN make generate
 

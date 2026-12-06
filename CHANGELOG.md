@@ -44,6 +44,13 @@ this changelog highlights the changes relevant for overview and operations.
   (mm3-13), `register-eeg` (mm3-9), the two mail systems (mm3-10), collapsing the remaining DAO layers (mm3-4),
   context for the writing statements (mm3-5), the graph resolvers' database (mm3-23).
 
+### Removed
+- **MQTT command `register-eeg`** (topic `eda/response/<tenant>/command/register-eeg`, 261205-mm3 #9): it had no sender
+  in the system (eda-xp, admin-backend, web, admin, billing and energystore never publish it; communities are
+  registered through gRPC `RegisterEegService`). The backend now ignores the command like any unknown one. With it go
+  `model.RegisterEegRequest` and its schema `registration.schema.json`, `factory.GetEegFromRegisterEeg`,
+  `db.RegisterEeg` and the go-jsonschema generator (`make generate` runs protoc only).
+
 ### Fixed
 - **Log field `conversationId` kept** (261205-mm1): the process history logs ("History message not serializable",
   "History message unreadable, entry skipped") carried the conversation id, which the field allow-list dropped; it

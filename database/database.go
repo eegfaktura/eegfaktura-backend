@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"at.ourproject/vfeeg-backend/model"
 	"github.com/jmoiron/sqlx"
 	log "github.com/sirupsen/logrus"
 	"github.com/spf13/viper"
@@ -43,7 +42,6 @@ type Database interface {
 
 type MqttRepository interface {
 	UpdateEegOnlineState(ctx context.Context, tenant string, online bool) error
-	RegisterEeg(ctx context.Context, eeg *model.Eeg) error
 }
 
 func initDB(ctx context.Context) error {
@@ -175,10 +173,6 @@ func (db *sqlDatabase) Select(ctx context.Context, dest interface{}, query strin
 
 func (db *sqlDatabase) UpdateEegOnlineState(ctx context.Context, tenant string, online bool) error {
 	return db.UpdateOnlineState(ctx, tenant, online)
-}
-
-func (db *sqlDatabase) RegisterEeg(ctx context.Context, eeg *model.Eeg) error {
-	return db.InsertEeg(ctx, eeg.RcNumber, eeg)
 }
 
 // MigrateDB applies the embedded migrations (source driver "embed", registered by server.go).
