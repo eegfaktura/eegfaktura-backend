@@ -9,6 +9,10 @@ this changelog highlights the changes relevant for overview and operations.
 ## [Unreleased]
 
 ### Fixed
+- **A rejection decided all its metering points by the codes of the whole message** (backend 261206-mm1,
+  pre-existing): the codes of all `responseData` entries went into one list and one code decided status and stored
+  code of every metering point (ABLEHNUNG with 188 for A and 203 for B: both INVALID with 188). Each metering
+  point now gets the outcome of its own codes; points with the same outcome are written together.
 - **Registration aborted by the grid operator stayed pending** (tracking eda-xp 261205-mm4, eda-xp#80): an abort
   (ABBRUCH_ECON/ABBRUCH_ECOF) names its metering points in `responseData` only, so the handler found none and wrote
   only the history entry. It now sets the named metering points to rejected (with the response code, as for a

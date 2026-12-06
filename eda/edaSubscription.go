@@ -253,6 +253,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 	var statusCode *int16
 	var activeSince civil.NullDate
 	var consentId *string
+	var changes []statusChange
 
 	switch msg.MessageCode {
 	case model.EBMS_ONLINE_REG_COMPLETION, model.EBMS_OFFLINE_REG_COMPLETION:
@@ -275,25 +276,8 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 		}
 
 	case model.EBMS_ONLINE_REG_REJECTION, model.EBMS_OFFLINE_REG_REJECTION:
-		if codesContains(REJECTED_IGNORE_CODES, codes) {
-			status = model.RESTORE
-			codes = []int16{0}
-		} else if codesContains(REJECTED_VALID_CODES, codes) {
-			status = model.ACTIVE
-			activeSince = civil.NullDate{Date: civil.Today(), Valid: true}
-			codes = []int16{0}
-			statusCode = &codes[0]
-		} else if codesContains(REJECTED_INVALID_CODES, codes) {
-			status = model.INVALID
-			c := rejectionCode(intersectCodes(REJECTED_INVALID_CODES, codes))
-			statusCode = &c
-		} else {
-			status = model.REJECTED
-			if len(codes) > 0 {
-				c := rejectionCode(codes)
-				statusCode = &c
-			}
-		}
+		// every metering point gets the outcome of its own codes (261206-mm1)
+		changes = rejectionChanges(&msg.Payload)
 	case model.EBMS_ONLINE_REG_APPROVAL, model.EBMS_OFFLINE_REG_APPROVAL:
 		for i, c := range codes {
 			switch c {
@@ -350,26 +334,32 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 		return
 	}
 
-	if len(meters) > 0 && len(status) > 0 {
-		var err error
-		switch status {
-		case model.RESTORE:
-			if err = db.RestoreMeteringPointProcessState(ctx, eeg.Id, meters[0]); err != nil {
-				logrus.WithError(err).Errorf("can not restore MeteringPointProcessState")
-			}
-			break
-		default:
-			if status == model.ACTIVE {
-				// ABSCHLUSS or code 156: the date is the grid operator's (platform#272)
-				err = db.ActivateMeteringPointsByGridOperator(ctx, eeg.Id, statusCode, meters, activeSince.Ptr(), getConsentId(consentId))
-			} else {
-				err = db.MeteringPointsSetStatus(ctx, eeg.Id, status, statusCode, meters, activeSince.Ptr(), getConsentId(consentId))
-			}
-			if err != nil {
-				logrus.WithError(err).Errorf("can not change metering point status of meters: %+v", meters)
-			}
-			if err = db.SaveNotification(eeg.Id, msg.MessageCode, meters, convertCodes2Strings(codes), msg.Protocol); err != nil {
-				logrus.WithError(err).Error("can not save notification")
+	if changes == nil {
+		changes = []statusChange{{status, statusCode, activeSince, meters, codes}}
+	}
+	for _, ch := range changes {
+		if len(ch.meters) > 0 && len(ch.status) > 0 {
+			var err error
+			switch ch.status {
+			case model.RESTORE:
+				for _, m := range ch.meters {
+					if err = db.RestoreMeteringPointProcessState(ctx, eeg.Id, m); err != nil {
+						logrus.WithError(err).Errorf("can not restore MeteringPointProcessState")
+					}
+				}
+			default:
+				if ch.status == model.ACTIVE {
+					// ABSCHLUSS or code 156: the date is the grid operator's (platform#272)
+					err = db.ActivateMeteringPointsByGridOperator(ctx, eeg.Id, ch.statusCode, ch.meters, ch.activeSince.Ptr(), getConsentId(consentId))
+				} else {
+					err = db.MeteringPointsSetStatus(ctx, eeg.Id, ch.status, ch.statusCode, ch.meters, ch.activeSince.Ptr(), getConsentId(consentId))
+				}
+				if err != nil {
+					logrus.WithError(err).Errorf("can not change metering point status of meters: %+v", ch.meters)
+				}
+				if err = db.SaveNotification(eeg.Id, msg.MessageCode, ch.meters, convertCodes2Strings(ch.codes), msg.Protocol); err != nil {
+					logrus.WithError(err).Error("can not save notification")
+				}
 			}
 		}
 	}

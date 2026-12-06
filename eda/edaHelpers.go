@@ -147,6 +147,67 @@ func rejectionCode(candidates []int16) int16 {
 	return candidates[0]
 }
 
+// statusChange is one status write of a message: the metering points that get the same status and code.
+type statusChange struct {
+	status      model.ProcessStatusType
+	statusCode  *int16
+	activeSince civil.NullDate
+	meters      []string
+	codes       []int16 // the codes of the notification
+}
+
+// rejectionOutcome decides the status of one metering point from its own response codes (ABLEHNUNG, ABBRUCH).
+func rejectionOutcome(codes []int16) statusChange {
+	var ch statusChange
+	ch.codes = codes
+	if codesContains(REJECTED_IGNORE_CODES, codes) {
+		ch.status = model.RESTORE
+		ch.codes = []int16{0}
+	} else if codesContains(REJECTED_VALID_CODES, codes) {
+		ch.status = model.ACTIVE
+		ch.activeSince = civil.NullDate{Date: civil.Today(), Valid: true}
+		ch.codes = []int16{0}
+		ch.statusCode = &ch.codes[0]
+	} else if codesContains(REJECTED_INVALID_CODES, codes) {
+		ch.status = model.INVALID
+		c := rejectionCode(intersectCodes(REJECTED_INVALID_CODES, codes))
+		ch.statusCode = &c
+	} else {
+		ch.status = model.REJECTED
+		if len(codes) > 0 {
+			c := rejectionCode(codes)
+			ch.statusCode = &c
+		}
+	}
+	return ch
+}
+
+// rejectionChanges decides every metering point named in responseData by its own codes and groups the points
+// with the same outcome (status and code) into one change (261206-mm1).
+func rejectionChanges(ebmsMessage *model.EbmsMessage) []statusChange {
+	var changes []statusChange
+	for _, rd := range ebmsMessage.ResponseData {
+		if len(rd.ResponseCode) == 0 {
+			continue
+		}
+		o := rejectionOutcome(rd.ResponseCode)
+		found := false
+		for i := range changes {
+			c := &changes[i]
+			if c.status == o.status && slices.Equal(c.codes, o.codes) { // equal codes give an equal outcome
+				c.meters = append(c.meters, rd.MeteringPoint)
+				found = true
+				break
+			}
+		}
+		if !found {
+			o.meters = []string{rd.MeteringPoint}
+			changes = append(changes, o)
+		}
+	}
+	return changes
+}
+
 func intersectCodes(expected, codes []int16) []int16 {
 	var intersect []int16
 	for _, element1 := range codes {
