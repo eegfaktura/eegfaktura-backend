@@ -99,13 +99,23 @@ func TestMeteringPointGapRecorded(t *testing.T) {
 		activate(meter, civil.DateFor(2026, 12, 20))
 		assert.Equal(t, []string{"2026-10-12..2026-10-31", "2026-12-10..2026-12-19"}, gaps(meter))
 	})
-	t.Run("without a date the gap ends the day before today (Vienna)", func(t *testing.T) {
-		old := todayInVienna
-		todayInVienna = func() civil.Date { return civil.DateFor(2027, 1, 15) }
-		t.Cleanup(func() { todayInVienna = old })
+	t.Run("no gap without a date or with the fallback date of code 156", func(t *testing.T) {
 		inactivate(meter, "2027-01-04")
 		require.NoError(t, db.MeteringPointsSetStatus(ctx, tenant, model.ACTIVE, nil, []string{meter}, nil, nil))
-		assert.Contains(t, gaps(meter), "2027-01-05..2027-01-14")
+		assert.NotContains(t, gaps(meter), "2027-01-05..2027-01-14")
+		assert.Len(t, gaps(meter), 2)
+
+		inactivate(meter, "2027-01-04")
+		day := civil.DateFor(2027, 1, 15)
+		require.NoError(t, db.ActivateMeteringPointsByGridOperator(ctx, tenant, nil, []string{meter}, &day, nil, true))
+		assert.Len(t, gaps(meter), 2, "date is only a fallback")
+		var status string
+		require.NoError(t, testDB.DbInstance.Get(&status, `SELECT status FROM base.meteringpoint WHERE metering_point_id = $1 AND flag = 1`, meter))
+		assert.Equal(t, "ACTIVE", status, "reactivated as before")
+
+		inactivate(meter, "2027-01-04")
+		require.NoError(t, db.ActivateMeteringPointsByGridOperator(ctx, tenant, nil, []string{meter}, &day, nil, false))
+		assert.Contains(t, gaps(meter), "2027-01-05..2027-01-14", "a real date of the grid operator records it")
 	})
 	t.Run("no gap for a moved entry, an entry without an end or an entry never active", func(t *testing.T) {
 		insert(moved, other, "INACTIVE", "2026-03-01", model.F_MOVED)
