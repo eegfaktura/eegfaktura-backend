@@ -142,6 +142,15 @@ func TestMeteringPointGapRecorded(t *testing.T) {
 		}))
 		assert.Equal(t, []string{"2026-10-12..2026-10-31"}, gaps(sliced))
 	})
+	t.Run("the sync without From records no gap but activates", func(t *testing.T) {
+		const noFrom = "AT0030000000000000000000000310006"
+		insert(noFrom, pid, "INACTIVE", "2026-10-11", model.F_ASSIGNED)
+		require.NoError(t, db.UpdateActiveMeteringPoints(ctx, tenant, []model.Meter{{MeteringPoint: noFrom, Direction: "CONSUMPTION"}}))
+		assert.Empty(t, gaps(noFrom))
+		var status string
+		require.NoError(t, testDB.DbInstance.Get(&status, `SELECT status FROM base.meteringpoint WHERE metering_point_id = $1 AND flag = 1`, noFrom))
+		assert.Equal(t, "ACTIVE", status)
+	})
 	t.Run("the member's metering points carry the gaps, empty without", func(t *testing.T) {
 		list, err := db.GetParticipants(ctx, tenant)
 		require.NoError(t, err)

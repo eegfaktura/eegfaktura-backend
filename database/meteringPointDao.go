@@ -1172,6 +1172,9 @@ func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string,
 	// earliest slice after inactivesince (platform#310)
 	starts := map[string][]civil.Date{}
 	for _, m := range ml {
+		if m.From == 0 { // no From (ConvertToDbMeter would make it 1970): no restart date, no gap
+			continue
+		}
 		starts[m.MeteringPoint] = append(starts[m.MeteringPoint], util.DayInVienna(time.UnixMilli(m.From)))
 	}
 

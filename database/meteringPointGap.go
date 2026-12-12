@@ -2,10 +2,8 @@ package database
 
 import (
 	"context"
-	"time"
 
 	"at.ourproject/vfeeg-backend/model"
-	"at.ourproject/vfeeg-backend/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/jjeffery/civil"
 	"github.com/jmoiron/sqlx"
@@ -13,9 +11,6 @@ import (
 )
 
 const TABLE_METERINGPOINT_GAP = "base.meteringpoint_gap"
-
-// todayInVienna is the new start of a participation when none is given; replaced in tests.
-var todayInVienna = func() civil.Date { return util.DayInVienna(time.Now()) }
 
 // recordMeteringPointGaps stores the gap of the assigned entries (flag 1) of the metering points that are INACTIVE with an
 // end date and are set ACTIVE again at the same member (platform#310): from the day after inactivesince to the day before
