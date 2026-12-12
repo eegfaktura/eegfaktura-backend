@@ -11,8 +11,9 @@ import (
 
 // GET /participant JSON contract (caller eegfaktura-energystore, member tokens): energystore reads
 // meters[].meteringPoint, meters[].status, meters[].registeredSince and meters[].participantState.activeSince/inactiveSince
-// (yyyy-mm-dd or null) to limit a member to its own metering points and their participation window, and
-// meters[].participantState.gaps ([{from, to}] ascending, always there, [] without a gap; platform#310) to skip them.
+// (yyyy-mm-dd or null) to limit a member to its own metering points and their participation window.
+// eegfaktura-web reads meters[].participantState.gaps ([{from, to}] ascending, always there, [] without a gap;
+// platform#310) to skip those days in the report instead of counting L0.
 func TestParticipantMetersJSONForEnergystore(t *testing.T) {
 	p := EegParticipant{EegParticipantBase: EegParticipantBase{MeteringPoint: []*MeteringPoint{
 		{
