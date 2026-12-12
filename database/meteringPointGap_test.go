@@ -215,8 +215,8 @@ func TestSelectMeteringPoints_readsGapsOfTheAskedPointsOnly(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-// Pre-existing error: getParticipant only logged an error of completeParticipant, GET /participant/{id} answered 200
-// without the metering points' gaps. The error is returned.
+// Pre-existing error: getParticipant (no route, used by tests) only logged an error of completeParticipant and returned
+// the participant without the metering points' gaps. The error is returned.
 func TestGetParticipant_returnsTheErrorOfTheGapQuery(t *testing.T) {
 	dbx, mock := newTxMock(t)
 	mock.ExpectQuery(`FROM "base"."participant"`).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("c3100000-0000-0000-0000-000000000001"))

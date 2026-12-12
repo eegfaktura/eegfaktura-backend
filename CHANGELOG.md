@@ -25,9 +25,9 @@ this changelog highlights the changes relevant for overview and operations.
   migration drops it and the stored gaps are lost (the report counts L0 again).
 
 ### Fixed
-- **`GET /participant/{id}` no longer answers 200 with an incomplete participant** (pre-existing error, met with
-  platform#310). An error while loading the metering points of the member (and now their gaps) was only logged; it is
-  returned now.
+- **Internal `getParticipant` returns the error of loading the metering points** (pre-existing error, met with
+  platform#310): it only logged it. No route uses it (tests only), so no HTTP answer changes; the routes
+  `GET /participant` already returned the error.
 
 ### Changed
 - **CI: the security scan restores the sbt cache** (shared `security-scan.yml`, synced from eegfaktura-testbench). Its

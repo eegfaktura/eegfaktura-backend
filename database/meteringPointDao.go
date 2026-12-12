@@ -684,6 +684,7 @@ func activeParticipation() exp.Expression {
 // meteringPointsSetStatus sets the process state (and status code, consent id, active since) of the assigned entries
 // (flag == 1) of the metering points of the tenant: for the EDA answers and the admin's status update.
 // gridOperatorDate: the date is the grid operator's (ActivateMeteringPointsByGridOperator).
+// withoutGap: activeSince is only a fallback (EDA code 156), so no supply gap is recorded (platform#310).
 func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, processState model.ProcessStatusType, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string, gridOperatorDate, withoutGap bool) error {
 
 	// setStatus In case of the ABSCHLUSS message is received before the APPROVED message the processtatus should remain in ACTIVE mode.
