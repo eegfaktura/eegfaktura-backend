@@ -22,7 +22,7 @@ type MeterState struct {
 	Active        ProcessStatus  `json:"-" db:"-" goqu:"skipinsert"`
 	Flag          ProcessFlag    `json:"-" goqu:"skipinsert"`
 	// Gaps ascending, from base.meteringpoint_gap; always in the JSON ([] without a gap)
-	Gaps []MeterGap `json:"gaps" db:"-" goqu:"skipinsert,skipupdate"`
+	Gaps []MeterGap `json:"gaps" db:"-"`
 }
 
 // MarshalJSON writes gaps as [] instead of null.
