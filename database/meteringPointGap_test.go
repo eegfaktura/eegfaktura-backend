@@ -86,6 +86,14 @@ func TestMeteringPointGapRecorded(t *testing.T) {
 		activate(meter, civil.DateFor(2026, 11, 1))
 		assert.Equal(t, []string{"2026-10-12..2026-10-31"}, gaps(meter))
 	})
+	t.Run("the last activation wins for the same start of the gap", func(t *testing.T) {
+		inactivate(meter, "2026-10-11")
+		activate(meter, civil.DateFor(2026, 11, 5))
+		assert.Equal(t, []string{"2026-10-12..2026-11-04"}, gaps(meter), "second end replaces the first")
+		inactivate(meter, "2026-10-11")
+		activate(meter, civil.DateFor(2026, 11, 1))
+		assert.Equal(t, []string{"2026-10-12..2026-10-31"}, gaps(meter))
+	})
 	t.Run("each reactivation has its own gap, ascending", func(t *testing.T) {
 		inactivate(meter, "2026-12-09")
 		activate(meter, civil.DateFor(2026, 12, 20))

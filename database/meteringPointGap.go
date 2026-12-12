@@ -19,7 +19,7 @@ var todayInVienna = func() civil.Date { return util.DayInVienna(time.Now()) }
 
 // recordMeteringPointGaps stores the gap of the assigned entries (flag 1) of the metering points that are INACTIVE with an
 // end date and are set ACTIVE again from newStart on (platform#310): from the day after inactivesince to the day before
-// newStart, both included; none if newStart is not later than inactivesince + 1. The same gap is stored once.
+// newStart, both included; none if newStart is not later than inactivesince + 1. A gap with the same start is overwritten (the last activation wins).
 // Call it in the transaction of the update and before inactivesince is reset.
 func recordMeteringPointGaps(ctx context.Context, tx sqlx.ExtContext, tenant string, meterIds []string, newStart civil.Date) error {
 	if len(meterIds) == 0 {
@@ -30,7 +30,7 @@ func recordMeteringPointGaps(ctx context.Context, tx sqlx.ExtContext, tenant str
 		FROM `+TABLE_METERINGPOINT+`
 		WHERE tenant = $1 AND metering_point_id = ANY($2) AND flag = $4 AND status = $5
 		  AND inactivesince IS NOT NULL AND inactivesince < '2999-12-31' AND inactivesince + 1 <= $3::date - 1
-		ON CONFLICT DO NOTHING`,
+		ON CONFLICT (tenant, metering_point_id, participant_id, gap_from) DO UPDATE SET gap_to = EXCLUDED.gap_to`,
 		tenant, pq.Array(meterIds), newStart.String(), model.F_ASSIGNED, model.S_INACTIVE)
 	return err
 }
