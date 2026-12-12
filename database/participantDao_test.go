@@ -136,6 +136,8 @@ func TestGetParticipant(t *testing.T) {
 			time.Now(), "admin", time.Now(), "NEW", "Energieweg", "12a", uuid.New(), "", "1234")
 
 	mock.ExpectQuery("SELECT (.+) FROM \"base\".\"meteringpoint\", (.+)").WillReturnRows(meterRows)
+	mock.ExpectQuery(`SELECT (.+) FROM "base"."meteringpoint_gap" (.+)`).
+		WillReturnRows(sqlmock.NewRows([]string{"metering_point_id", "participant_id", "gap_from", "gap_to"}))
 
 	participants, err := db.GetParticipants(context.Background(), "RC100298")
 	assert.NoError(t, err)

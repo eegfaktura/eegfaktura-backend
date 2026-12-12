@@ -94,7 +94,8 @@
           "processState": "ACTIVE",
           "participantState": {
             "activeSince": "2024-01-01",
-            "inactiveSince": "2999-12-31"
+            "inactiveSince": "2999-12-31",
+            "gaps": []
           },
           "partFact": 50,
           "allocationFactor": null,
@@ -124,7 +125,8 @@
           "processState": "ACTIVE",
           "participantState": {
             "activeSince": "2024-01-01",
-            "inactiveSince": "2999-12-31"
+            "inactiveSince": "2999-12-31",
+            "gaps": []
           },
           "partFact": 75,
           "allocationFactor": null,
@@ -196,7 +198,8 @@
           "processState": "NEW",
           "participantState": {
             "activeSince": "<1 January>",
-            "inactiveSince": "2999-12-31"
+            "inactiveSince": "2999-12-31",
+            "gaps": []
           },
           "partFact": 50,
           "allocationFactor": null,
@@ -268,7 +271,8 @@
           "processState": "ACTIVE",
           "participantState": {
             "activeSince": "2022-06-01",
-            "inactiveSince": "2999-12-31"
+            "inactiveSince": "2999-12-31",
+            "gaps": []
           },
           "partFact": 51,
           "allocationFactor": null,
@@ -381,7 +385,8 @@
           "processState": "ACTIVE",
           "participantState": {
             "activeSince": "2021-04-30",
-            "inactiveSince": "2999-12-31"
+            "inactiveSince": "2999-12-31",
+            "gaps": []
           },
           "partFact": 100,
           "allocationFactor": null,

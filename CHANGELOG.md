@@ -8,6 +8,27 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Added
+- **Gaps of a metering point at the same member are stored** (platform#310, reported by support). When a metering point
+  with status INACTIVE and an end date (`inactivesince` before 2999-12-31) is set ACTIVE again, the days in between (the
+  day after `inactivesince` to the day before the new start, both included; none if the new start is the next day or
+  earlier) are saved in the new table `base.meteringpoint_gap`, in the transaction of the reactivation and before
+  `inactivesince` is reset. Paths: the EDA answers and the admin status update (`MeteringPointsSetStatus`) and the grid
+  operator's metering point list (`UpdateActiveMeteringPoints`, the gap ends before the earliest list entry after
+  `inactivesince`). No gap where the new start is only a fallback: EDA rejection code 156 (today) and an activation
+  without a date (confirm participant, admin status update) reactivate as before; a list entry without `From` too. A gap
+  with the same start is overwritten, the last activation wins. Contract: `meters[].participantState.gaps` of the metering point JSON (participant list, one member, metering
+  point endpoints) is a list of `{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` (days included, ascending), always present
+  (`[]` without a gap), read only. Caller: eegfaktura-web, which passes the gaps on to eegfaktura-energystore so the
+  energy report skips them instead of counting L0; older callers ignore the field. Migration `20261212120000_meteringpoint_gap`
+  (new table only, no data migration: earlier gaps are not added). Rollback: an older image ignores the table; the down
+  migration drops it and the stored gaps are lost (the report counts L0 again).
+
+### Fixed
+- **Internal `getParticipant` returns the error of loading the metering points** (pre-existing error, met with
+  platform#310): it only logged it. No route uses it (tests only), so no HTTP answer changes; the routes
+  `GET /participant` already returned the error.
+
 ### Changed
 - **CI: the security scan restores the sbt cache** (shared `security-scan.yml`, synced from eegfaktura-testbench). Its
   "Build dependencies" job started sbt without a cache and fetched sbt and the build's plugins from Maven Central on every

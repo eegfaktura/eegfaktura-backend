@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"at.ourproject/vfeeg-backend/model"
+	"at.ourproject/vfeeg-backend/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
 	"github.com/jjeffery/civil"
@@ -26,7 +27,8 @@ type MeteringPointRepository interface {
 	MeteringPointsSetStatus(ctx context.Context, tenant string, processState model.ProcessStatusType, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string) error
 	// ActivateMeteringPointsByGridOperator is MeteringPointsSetStatus with ACTIVE for the answer of the grid operator
 	// (ABSCHLUSS, code 156): on the first activation of an entry its date replaces a provisional activesince.
-	ActivateMeteringPointsByGridOperator(ctx context.Context, tenant string, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string) error
+	// withoutGap: activeSince is only a fallback (code 156), the reactivation leaves no supply gap (platform#310).
+	ActivateMeteringPointsByGridOperator(ctx context.Context, tenant string, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string, withoutGap bool) error
 	FindActiveMeteringByIds(ctx context.Context, tenant string, meterIds []string) ([]*model.MeteringPoint, error)
 	FindMeteringPointsActivePeriod(ctx context.Context, tenant string, activeSince, inactiveSince int64) ([]*model.MeteringPoint, error)
 	FindMeteringByStatus(ctx context.Context, tenant, meterId string, status model.StatusType) (*model.MeteringPoint, error)
@@ -61,11 +63,11 @@ func (db *sqlDatabase) RestoreMeteringPointProcessState(ctx context.Context, ten
 }
 
 func (db *sqlDatabase) MeteringPointsSetStatus(ctx context.Context, tenant string, processState model.ProcessStatusType, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string) error {
-	return meteringPointsSetStatus(ctx, db.db, tenant, processState, statusCode, meterId, activeSince, consentId, false)
+	return meteringPointsSetStatus(ctx, db.db, tenant, processState, statusCode, meterId, activeSince, consentId, false, false)
 }
 
-func (db *sqlDatabase) ActivateMeteringPointsByGridOperator(ctx context.Context, tenant string, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string) error {
-	return meteringPointsSetStatus(ctx, db.db, tenant, model.ACTIVE, statusCode, meterId, activeSince, consentId, true)
+func (db *sqlDatabase) ActivateMeteringPointsByGridOperator(ctx context.Context, tenant string, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string, withoutGap bool) error {
+	return meteringPointsSetStatus(ctx, db.db, tenant, model.ACTIVE, statusCode, meterId, activeSince, consentId, true, withoutGap)
 }
 
 func (db *sqlDatabase) FindActiveMeteringByIds(ctx context.Context, tenant string, meterIds []string) ([]*model.MeteringPoint, error) {
@@ -682,7 +684,8 @@ func activeParticipation() exp.Expression {
 // meteringPointsSetStatus sets the process state (and status code, consent id, active since) of the assigned entries
 // (flag == 1) of the metering points of the tenant: for the EDA answers and the admin's status update.
 // gridOperatorDate: the date is the grid operator's (ActivateMeteringPointsByGridOperator).
-func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, processState model.ProcessStatusType, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string, gridOperatorDate bool) error {
+// withoutGap: activeSince is only a fallback (EDA code 156), so no supply gap is recorded (platform#310).
+func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, processState model.ProcessStatusType, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string, gridOperatorDate, withoutGap bool) error {
 
 	// setStatus In case of the ABSCHLUSS message is received before the APPROVED message the processtatus should remain in ACTIVE mode.
 	setStatus := func(status model.ProcessStatusType) goqu.Expression {
@@ -770,14 +773,24 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 		return model.ErrStatusMeter(err)
 	}
 
-	result, err := db.Exec(statement)
-	if err != nil {
-		return model.ErrStatusMeter(err)
-	}
-	if rows, err := result.RowsAffected(); err != nil || rows == 0 {
-		log.WithContext(ctx).WithField("SQL", "UPDATE").Info("No Rows Affected")
-	}
-	return nil
+	// without the cancel of ctx, as the single Exec before: a client that goes away does not roll back the status
+	ctx = context.WithoutCancel(ctx)
+	return inTx(ctx, db, func(tx *sqlx.Tx) error {
+		// only a given date is a real restart date; before the update, which resets inactivesince (platform#310)
+		if processState == model.ACTIVE && activeSince != nil && !withoutGap {
+			if err := recordMeteringPointGaps(ctx, tx, tenant, meterId, []civil.Date{*activeSince}); err != nil {
+				return model.ErrStatusMeter(err)
+			}
+		}
+		result, err := tx.Exec(statement)
+		if err != nil {
+			return model.ErrStatusMeter(err)
+		}
+		if rows, err := result.RowsAffected(); err != nil || rows == 0 {
+			log.WithContext(ctx).WithField("SQL", "UPDATE").Info("No Rows Affected")
+		}
+		return nil
+	})
 }
 
 func meteringPointRevoke(ctx context.Context, db *sqlx.DB, tenant, meterId string, consentEnd civil.Date) error {
@@ -1148,17 +1161,34 @@ func selectMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string, meter
 		log.WithContext(ctx).WithError(err).WithField("SQL", "SELECT").Error("SQL statement failed")
 		return nil, model.ErrFindMeter(err)
 	}
+	gapWhere := []goqu.Expression{goqu.C("tenant").Eq(tenant), goqu.C("metering_point_id").In(meterIds)}
+	if f.participantId != nil {
+		gapWhere = append(gapWhere, goqu.C("participant_id").Eq(*f.participantId))
+	}
+	if err = attachMeteringPointGaps(ctx, db, m, gapWhere...); err != nil {
+		return nil, model.ErrFindMeter(err)
+	}
 	return m, nil
 }
 
 func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string, ml []model.Meter) error {
 	tml := model.StandardizeMeteringPointList(ml)
+	// StandardizeMeteringPointList keeps the slice with the largest From for activesince; the gap ends before the
+	// earliest slice after inactivesince (platform#310)
+	starts := map[string][]civil.Date{}
+	for _, m := range ml {
+		if m.From == 0 { // no From (ConvertToDbMeter would make it 1970): no restart date, no gap
+			continue
+		}
+		starts[m.MeteringPoint] = append(starts[m.MeteringPoint], util.DayInVienna(time.UnixMilli(m.From)))
+	}
 
 	status := model.S_ACTIVE
 	processState := model.ACTIVE
 
 	// without the cancel of ctx, as before inTx: SyncMeteringPoints gives 10 s, a long list must not roll back
-	return inTx(context.WithoutCancel(ctx), db, func(sqlTx *sqlx.Tx) error {
+	ctx = context.WithoutCancel(ctx)
+	return inTx(ctx, db, func(sqlTx *sqlx.Tx) error {
 		tx := goqu.NewTx("postgres", sqlTx)
 		for _, m := range tml {
 			dbMeter := model.ConvertToDbMeter(m)
@@ -1171,6 +1201,10 @@ func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string,
 			if _, ok := record["activesince"]; ok {
 				record["activesince"] = goqu.Case().
 					When(goqu.COALESCE(goqu.C("activesince"), dbMeter.ActiveSince).Gte(dbMeter.ActiveSince), dbMeter.ActiveSince).Else(goqu.C("activesince"))
+			}
+			// before the update, which sets the status ACTIVE (platform#310)
+			if err := recordMeteringPointGaps(ctx, sqlTx, tenant, []string{m.MeteringPoint}, starts[m.MeteringPoint]); err != nil {
+				return model.ErrUpdateMeter(err)
 			}
 			updateMeter := tx.Update(TABLE_METERINGPOINT).
 				Set(record).
