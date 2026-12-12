@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"at.ourproject/vfeeg-backend/model"
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/jjeffery/civil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -177,6 +178,22 @@ func TestMeteringPointGapRecorded(t *testing.T) {
 		require.Len(t, found, 1)
 		assert.Len(t, found[0].State.Gaps, 3)
 	})
+}
+
+// The gaps are read for the asked metering points (and the member of the filter) only, not for the whole tenant.
+func TestSelectMeteringPoints_readsGapsOfTheAskedPointsOnly(t *testing.T) {
+	dbx, mock := newTxMock(t)
+	const meter = "AT0020001110000010011111001"
+	mock.ExpectQuery(`SELECT (.+) FROM "base"."meteringpoint", (.+)`).WillReturnRows(sqlmock.NewRows([]string{"metering_point_id"}).AddRow(meter))
+	mock.ExpectQuery(`FROM "base"."meteringpoint_gap" WHERE \(\("tenant" = \$1\) AND \("metering_point_id" IN \(\$2\)\) AND \("participant_id" = \$3\)\)`).
+		WithArgs("TE000310", meter, "c3100000-0000-0000-0000-000000000001").
+		WillReturnRows(sqlmock.NewRows([]string{"metering_point_id", "participant_id", "gap_from", "gap_to"}))
+	pid := "c3100000-0000-0000-0000-000000000001"
+
+	_, err := selectMeteringPoints(context.Background(), dbx, "TE000310", []string{meter}, meterFilter{participantId: &pid})
+
+	require.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
 // Migration 20261212120000: base.meteringpoint_gap up, down (the table is gone) and up again.

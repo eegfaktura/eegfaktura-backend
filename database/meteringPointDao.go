@@ -1160,7 +1160,11 @@ func selectMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string, meter
 		log.WithContext(ctx).WithError(err).WithField("SQL", "SELECT").Error("SQL statement failed")
 		return nil, model.ErrFindMeter(err)
 	}
-	if err = attachMeteringPointGaps(ctx, db, m, goqu.C("tenant").Eq(tenant)); err != nil {
+	gapWhere := []goqu.Expression{goqu.C("tenant").Eq(tenant), goqu.C("metering_point_id").In(meterIds)}
+	if f.participantId != nil {
+		gapWhere = append(gapWhere, goqu.C("participant_id").Eq(*f.participantId))
+	}
+	if err = attachMeteringPointGaps(ctx, db, m, gapWhere...); err != nil {
 		return nil, model.ErrFindMeter(err)
 	}
 	return m, nil
