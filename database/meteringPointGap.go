@@ -12,12 +12,19 @@ import (
 
 const TABLE_METERINGPOINT_GAP = "base.meteringpoint_gap"
 
-// recordMeteringPointGaps stores the gap of the assigned entries (flag 1) of the metering points that are INACTIVE with an
-// end date and are set ACTIVE again at the same member (platform#310): from the day after inactivesince to the day before
-// the new start, both included. The new start is the earliest of starts after inactivesince; none if there is none or if it
-// is not later than inactivesince + 1. A gap is only recorded for a real restart date: callers pass no start where the date
-// is only a fallback (EDA rejection code 156, activation without a date, list entry without From). A gap with the same
-// start is overwritten (the last activation wins). Call it in the transaction of the update, before inactivesince is reset.
+// recordMeteringPointGaps stores the supply gap of a metering point that is set ACTIVE again at the same member
+// (platform#310): the days from inactivesince + 1 to the day before the new start, both included.
+//
+// A gap is recorded only for
+//   - the assigned entry (flag 1) that is INACTIVE with a real end date (not 2999-12-31, not NULL): a moved entry or an
+//     entry that was never active has none;
+//   - a real restart date: callers pass no starts where the date is only a fallback (EDA rejection code 156, activation
+//     without a date, list entry without From), so nothing is recorded then;
+//   - a start later than inactivesince + 1: with several starts (slices of the grid operator's list) the earliest one
+//     after inactivesince counts; an activation on the next day leaves no gap.
+//
+// A gap with the same start is overwritten (the last activation wins). Call it in the transaction of the update,
+// before inactivesince is reset.
 func recordMeteringPointGaps(ctx context.Context, tx sqlx.ExtContext, tenant string, meterIds []string, starts []civil.Date) error {
 	if len(meterIds) == 0 || len(starts) == 0 {
 		return nil
