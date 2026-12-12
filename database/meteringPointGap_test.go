@@ -132,6 +132,16 @@ func TestMeteringPointGapRecorded(t *testing.T) {
 			[]model.Meter{{MeteringPoint: synced, Direction: "CONSUMPTION", From: from}}))
 		assert.Equal(t, []string{"2026-10-12..2026-10-31"}, gaps(synced))
 	})
+	t.Run("the sync with several slices ends the gap before the earliest slice after inactivesince", func(t *testing.T) {
+		const sliced = "AT0030000000000000000000000310005"
+		insert(sliced, pid, "INACTIVE", "2026-10-11", model.F_ASSIGNED)
+		noon := func(m time.Month, d int) int64 { return time.Date(2026, m, d, 12, 0, 0, 0, time.UTC).UnixMilli() }
+		require.NoError(t, db.UpdateActiveMeteringPoints(ctx, tenant, []model.Meter{
+			{MeteringPoint: sliced, Direction: "CONSUMPTION", From: noon(12, 1)},
+			{MeteringPoint: sliced, Direction: "CONSUMPTION", From: noon(11, 1)},
+		}))
+		assert.Equal(t, []string{"2026-10-12..2026-10-31"}, gaps(sliced))
+	})
 	t.Run("the member's metering points carry the gaps, empty without", func(t *testing.T) {
 		list, err := db.GetParticipants(ctx, tenant)
 		require.NoError(t, err)

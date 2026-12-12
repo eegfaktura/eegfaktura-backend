@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"at.ourproject/vfeeg-backend/model"
+	"at.ourproject/vfeeg-backend/util"
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
 	"github.com/jjeffery/civil"
@@ -776,7 +777,7 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 	return inTx(ctx, db, func(tx *sqlx.Tx) error {
 		// only a given date is a real restart date; before the update, which resets inactivesince (platform#310)
 		if processState == model.ACTIVE && activeSince != nil && !withoutGap {
-			if err := recordMeteringPointGaps(ctx, tx, tenant, meterId, *activeSince); err != nil {
+			if err := recordMeteringPointGaps(ctx, tx, tenant, meterId, []civil.Date{*activeSince}); err != nil {
 				return model.ErrStatusMeter(err)
 			}
 		}
@@ -1167,6 +1168,12 @@ func selectMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string, meter
 
 func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string, ml []model.Meter) error {
 	tml := model.StandardizeMeteringPointList(ml)
+	// StandardizeMeteringPointList keeps the slice with the largest From for activesince; the gap ends before the
+	// earliest slice after inactivesince (platform#310)
+	starts := map[string][]civil.Date{}
+	for _, m := range ml {
+		starts[m.MeteringPoint] = append(starts[m.MeteringPoint], util.DayInVienna(time.UnixMilli(m.From)))
+	}
 
 	status := model.S_ACTIVE
 	processState := model.ACTIVE
@@ -1188,11 +1195,7 @@ func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string,
 					When(goqu.COALESCE(goqu.C("activesince"), dbMeter.ActiveSince).Gte(dbMeter.ActiveSince), dbMeter.ActiveSince).Else(goqu.C("activesince"))
 			}
 			// before the update, which sets the status ACTIVE (platform#310)
-			newStart := todayInVienna()
-			if dbMeter.ActiveSince.Valid {
-				newStart = dbMeter.ActiveSince.Date
-			}
-			if err := recordMeteringPointGaps(ctx, sqlTx, tenant, []string{m.MeteringPoint}, newStart); err != nil {
+			if err := recordMeteringPointGaps(ctx, sqlTx, tenant, []string{m.MeteringPoint}, starts[m.MeteringPoint]); err != nil {
 				return model.ErrUpdateMeter(err)
 			}
 			updateMeter := tx.Update(TABLE_METERINGPOINT).
