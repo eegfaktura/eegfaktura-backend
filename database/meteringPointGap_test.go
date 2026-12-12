@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -193,6 +194,21 @@ func TestSelectMeteringPoints_readsGapsOfTheAskedPointsOnly(t *testing.T) {
 	_, err := selectMeteringPoints(context.Background(), dbx, "TE000310", []string{meter}, meterFilter{participantId: &pid})
 
 	require.NoError(t, err)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// Pre-existing error: getParticipant only logged an error of completeParticipant, GET /participant/{id} answered 200
+// without the metering points' gaps. The error is returned.
+func TestGetParticipant_returnsTheErrorOfTheGapQuery(t *testing.T) {
+	dbx, mock := newTxMock(t)
+	mock.ExpectQuery(`FROM "base"."participant"`).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("c3100000-0000-0000-0000-000000000001"))
+	mock.ExpectQuery(`FROM "base"."meteringpoint"`).WillReturnRows(sqlmock.NewRows([]string{"metering_point_id"}).AddRow("AT0020001110000010011111001"))
+	mock.ExpectQuery(`FROM "base"."meteringpoint_gap"`).WillReturnError(errors.New("gap query failed"))
+
+	_, err := getParticipant(context.Background(), dbx, "c3100000-0000-0000-0000-000000000001")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "gap query failed")
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

@@ -227,6 +227,7 @@ func getParticipant(ctx context.Context, db *sqlx.DB, participantId string) (*mo
 		err = completeParticipant(ctx, db, participant)
 		if err != nil {
 			log.WithContext(ctx).Errorf("Cannot fetch Participant correct: %s", err.Error())
+			return participant, err
 		}
 		if participant.MeteringPoint == nil {
 			participant.MeteringPoint = make([]*model.MeteringPoint, 0)
