@@ -889,6 +889,14 @@ func completeParticipants(ctx context.Context, db *sqlx.DB, tenant string, parti
 		return model.ErrCompleteParticipant(err)
 	}
 
+	points := make([]*model.MeteringPoint, len(meteringPoints))
+	for i := range meteringPoints {
+		points[i] = &meteringPoints[i]
+	}
+	if err = attachMeteringPointGaps(ctx, db, points, goqu.C("tenant").Eq(tenant)); err != nil {
+		return model.ErrCompleteParticipant(err)
+	}
+
 	meteringPointsMap := make(map[string][]*model.MeteringPoint)
 	for i, meteringPoint := range meteringPoints {
 		meteringPointsMap[meteringPoint.ParticipantId] = append(meteringPointsMap[meteringPoint.ParticipantId], &meteringPoints[i])
@@ -921,6 +929,9 @@ func completeParticipant(ctx context.Context, db *sqlx.DB, participant *model.Ee
 	if participant.MeteringPoint == nil {
 		log.WithContext(ctx).Debugf("Participant (%+v) with zero Meteringpoints", participant.Id.String())
 		participant.MeteringPoint = make([]*model.MeteringPoint, 0)
+	}
+	if err = attachMeteringPointGaps(ctx, db, participant.MeteringPoint, goqu.C("participant_id").Eq(participantId)); err != nil {
+		return model.ErrCompleteParticipant(err)
 	}
 	return nil
 }

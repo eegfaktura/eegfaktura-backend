@@ -8,6 +8,20 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+### Added
+- **Gaps of a metering point at the same member are stored** (platform#310, reported by support). When a metering point
+  with status INACTIVE and an end date (`inactivesince` before 2999-12-31) is set ACTIVE again, the days in between (the
+  day after `inactivesince` to the day before the new start, both included; none if the new start is the next day or
+  earlier) are saved in the new table `base.meteringpoint_gap`, in the transaction of the reactivation and before
+  `inactivesince` is reset. Paths: the EDA answers and the admin status update (`MeteringPointsSetStatus`, a missing
+  date is today in Vienna) and the grid operator's metering point list (`UpdateActiveMeteringPoints`). The same gap is stored
+  once. Contract: `meters[].participantState.gaps` of the metering point JSON (participant list, one member, metering
+  point endpoints) is a list of `{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` (days included, ascending), always present
+  (`[]` without a gap), read only. Caller: eegfaktura-web, which passes the gaps on to eegfaktura-energystore so the
+  energy report skips them instead of counting L0; older callers ignore the field. Migration `20261212120000_meteringpoint_gap`
+  (new table only, no data migration: earlier gaps are not added). Rollback: an older image ignores the table; the down
+  migration drops it and the stored gaps are lost (the report counts L0 again).
+
 ### Changed
 - **CI: the security scan restores the sbt cache** (shared `security-scan.yml`, synced from eegfaktura-testbench). Its
   "Build dependencies" job started sbt without a cache and fetched sbt and the build's plugins from Maven Central on every

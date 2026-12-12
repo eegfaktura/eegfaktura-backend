@@ -770,14 +770,28 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 		return model.ErrStatusMeter(err)
 	}
 
-	result, err := db.Exec(statement)
-	if err != nil {
-		return model.ErrStatusMeter(err)
-	}
-	if rows, err := result.RowsAffected(); err != nil || rows == 0 {
-		log.WithContext(ctx).WithField("SQL", "UPDATE").Info("No Rows Affected")
-	}
-	return nil
+	// without the cancel of ctx, as the single Exec before: a client that goes away does not roll back the status
+	ctx = context.WithoutCancel(ctx)
+	return inTx(ctx, db, func(tx *sqlx.Tx) error {
+		if processState == model.ACTIVE {
+			// before the update: it resets inactivesince (platform#310)
+			newStart := todayInVienna()
+			if activeSince != nil {
+				newStart = *activeSince
+			}
+			if err := recordMeteringPointGaps(ctx, tx, tenant, meterId, newStart); err != nil {
+				return model.ErrStatusMeter(err)
+			}
+		}
+		result, err := tx.Exec(statement)
+		if err != nil {
+			return model.ErrStatusMeter(err)
+		}
+		if rows, err := result.RowsAffected(); err != nil || rows == 0 {
+			log.WithContext(ctx).WithField("SQL", "UPDATE").Info("No Rows Affected")
+		}
+		return nil
+	})
 }
 
 func meteringPointRevoke(ctx context.Context, db *sqlx.DB, tenant, meterId string, consentEnd civil.Date) error {
@@ -1148,6 +1162,9 @@ func selectMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string, meter
 		log.WithContext(ctx).WithError(err).WithField("SQL", "SELECT").Error("SQL statement failed")
 		return nil, model.ErrFindMeter(err)
 	}
+	if err = attachMeteringPointGaps(ctx, db, m, goqu.C("tenant").Eq(tenant)); err != nil {
+		return nil, model.ErrFindMeter(err)
+	}
 	return m, nil
 }
 
@@ -1158,7 +1175,8 @@ func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string,
 	processState := model.ACTIVE
 
 	// without the cancel of ctx, as before inTx: SyncMeteringPoints gives 10 s, a long list must not roll back
-	return inTx(context.WithoutCancel(ctx), db, func(sqlTx *sqlx.Tx) error {
+	ctx = context.WithoutCancel(ctx)
+	return inTx(ctx, db, func(sqlTx *sqlx.Tx) error {
 		tx := goqu.NewTx("postgres", sqlTx)
 		for _, m := range tml {
 			dbMeter := model.ConvertToDbMeter(m)
@@ -1171,6 +1189,14 @@ func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string,
 			if _, ok := record["activesince"]; ok {
 				record["activesince"] = goqu.Case().
 					When(goqu.COALESCE(goqu.C("activesince"), dbMeter.ActiveSince).Gte(dbMeter.ActiveSince), dbMeter.ActiveSince).Else(goqu.C("activesince"))
+			}
+			// before the update, which sets the status ACTIVE (platform#310)
+			newStart := todayInVienna()
+			if dbMeter.ActiveSince.Valid {
+				newStart = dbMeter.ActiveSince.Date
+			}
+			if err := recordMeteringPointGaps(ctx, sqlTx, tenant, []string{m.MeteringPoint}, newStart); err != nil {
+				return model.ErrUpdateMeter(err)
 			}
 			updateMeter := tx.Update(TABLE_METERINGPOINT).
 				Set(record).

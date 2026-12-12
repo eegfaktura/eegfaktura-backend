@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/jjeffery/civil"
@@ -8,11 +9,29 @@ import (
 	"gopkg.in/guregu/null.v4"
 )
 
+// MeterGap is a stretch of days (both included) in which the metering point was not part of the community
+// between two participations of the same member (platform#310). Read only.
+type MeterGap struct {
+	From civil.Date `json:"from"`
+	To   civil.Date `json:"to"`
+}
+
 type MeterState struct {
 	ActiveSince   civil.NullDate `json:"activeSince" goqu:"skipinsert"`
 	InactiveSince civil.NullDate `json:"inactiveSince" goqu:"skipinsert"`
 	Active        ProcessStatus  `json:"-" db:"-" goqu:"skipinsert"`
 	Flag          ProcessFlag    `json:"-" goqu:"skipinsert"`
+	// Gaps ascending, from base.meteringpoint_gap; always in the JSON ([] without a gap)
+	Gaps []MeterGap `json:"gaps" db:"-" goqu:"skipinsert,skipupdate"`
+}
+
+// MarshalJSON writes gaps as [] instead of null.
+func (s MeterState) MarshalJSON() ([]byte, error) {
+	type plain MeterState
+	if s.Gaps == nil {
+		s.Gaps = []MeterGap{}
+	}
+	return json.Marshal(plain(s))
 }
 
 type EegParticipantBase struct {
