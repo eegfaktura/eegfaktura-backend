@@ -149,50 +149,64 @@ func (r *AdminService) UpdateValue(ctx context.Context, request *protobuf.Update
 }
 
 // updateSupplyGap corrects or deletes a stored supply gap (platform#311). value["gapFrom"] names the gap (its start);
-// with value["from"] and value["to"] (YYYY-MM-DD) the gap becomes [from, to], without both it is deleted. 400: invalid
-// date, from after to, only one of from/to, overlap with another gap; 404: no such gap.
+// with value["from"] and value["to"] (YYYY-MM-DD) the gap becomes [from, to], without both it is deleted. 400: a missing
+// field, invalid date, from after to, only one of from/to, a range that reaches into an active period, overlap with
+// another gap; 404: no such gap. The messages of 400 and 404 are short German sentences: support sees them as they are.
 func updateSupplyGap(ctx context.Context, db database.Database, request *protobuf.UpdateEegRequest) (*protobuf.UpdateEegReply, error) {
 	gapFromValue := request.Value["gapFrom"]
+	refuse := func(status int32, msg string) (*protobuf.UpdateEegReply, error) {
+		fields := logrus.Fields{"event.action": "metering.gap.refused", "event.outcome": "failure", "event.reason": msg,
+			"tenant": request.Tenant, "gap.from": gapFromValue}
+		if request.MeteringPoint != nil {
+			fields["meteringPointId"] = *request.MeteringPoint
+		}
+		if request.ParticipantId != nil {
+			fields["participantId"] = *request.ParticipantId
+		}
+		logrus.WithContext(ctx).WithFields(fields).Warn("supply gap change refused")
+		return &protobuf.UpdateEegReply{Status: status, Message: msg}, nil
+	}
 	if request.Tenant == "" || request.ParticipantId == nil || *request.ParticipantId == "" ||
 		request.MeteringPoint == nil || *request.MeteringPoint == "" || gapFromValue == "" {
-		return &protobuf.UpdateEegReply{Status: 501, Message: "Can not update SUPPLYGAP due to Tenant, MeteringPoint Id, Participant Id or gapFrom is missing!"}, nil
-	}
-	invalid := func(msg string) (*protobuf.UpdateEegReply, error) {
-		return &protobuf.UpdateEegReply{Status: 400, Message: "Can not update SUPPLYGAP due to " + msg}, nil
+		return refuse(400, "Mandant, Mitglied, Zählpunkt oder Lückenbeginn fehlt")
 	}
 	// strictly YYYY-MM-DD: civil.ParseDate also takes other forms and rolls 2026-11-31 over to 2026-12-01
 	parseDay := func(v string) (civil.Date, error) { return civil.ParseDateLayout("2006-01-02", v) }
 	gapFrom, err := parseDay(gapFromValue)
 	if err != nil {
-		return invalid("an invalid gapFrom date!")
+		return refuse(400, "Ungültiges Datum")
 	}
 	fromValue, toValue := request.Value["from"], request.Value["to"]
 	hasFrom, hasTo := fromValue != "", toValue != "" // an empty value counts as absent, like gapFrom
 	var from, to *civil.Date
 	switch {
 	case hasFrom != hasTo:
-		return invalid("only one of from and to!")
+		return refuse(400, "Nur Von oder nur Bis angegeben")
 	case hasFrom:
 		f, errFrom := parseDay(fromValue)
 		t, errTo := parseDay(toValue)
 		if errFrom != nil || errTo != nil {
-			return invalid("an invalid from or to date!")
+			return refuse(400, "Ungültiges Datum")
 		}
 		if f.After(t) {
-			return invalid("from is after to!")
+			return refuse(400, "Von liegt nach Bis")
 		}
 		from, to = &f, &t
 	}
 	err = db.ChangeMeteringPointGap(ctx, request.Tenant, *request.ParticipantId, *request.MeteringPoint, gapFrom, from, to)
 	switch {
 	case errors.Is(err, database.ErrGapNotFound):
-		return &protobuf.UpdateEegReply{Status: 404, Message: "Can not update SUPPLYGAP, the gap was not found!"}, nil
+		return refuse(404, "Lücke nicht gefunden – bitte neu laden")
 	case errors.Is(err, database.ErrGapOverlap):
-		return invalid("an overlap with another gap!")
+		return refuse(400, "Überschneidung mit einer anderen Lücke")
+	case errors.Is(err, database.ErrGapActive):
+		return refuse(400, "Die Lücke reicht in einen aktiven Zeitraum")
 	case errors.Is(err, database.ErrGapInvalid):
-		return invalid("an incomplete or reversed range!")
+		return refuse(400, "Von liegt nach Bis oder nur Von bzw. nur Bis angegeben")
 	case err != nil:
-		logrus.WithContext(ctx).Error(err)
+		logrus.WithContext(ctx).WithError(err).WithFields(logrus.Fields{"event.action": "metering.gap.failed", "event.outcome": "failure",
+			"tenant": request.Tenant, "meteringPointId": *request.MeteringPoint, "participantId": *request.ParticipantId}).
+			Error("supply gap change failed")
 		return &protobuf.UpdateEegReply{Status: 500, Message: "Can not update SUPPLYGAP due to a database issue!"}, err
 	}
 	return &protobuf.UpdateEegReply{Status: 201, Message: "SUPPLYGAP updated successfully"}, nil

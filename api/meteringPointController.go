@@ -172,6 +172,17 @@ func (h *MeteringHandler) updateMeteringPoint() middleware.JWTHandlerFunc {
 		if stored != nil && stored.Status != model.S_ACTIVE && m.State != nil && stored.State != nil {
 			m.State.ActiveSince = stored.State.ActiveSince
 		}
+		// the gaps are not part of the update: answer the stored ones, not what the client sent
+		if m.State != nil {
+			m.State.Gaps = nil
+			if stored != nil && stored.State != nil { // read before the update, which does not write gaps
+				m.State.Gaps = stored.State.Gaps
+			} else if now, err := h.db.FindAllMeteringByTenant(r.Context(), tenant, participantId, []string{meterId}); err != nil {
+				log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Warn("supply gaps not read after the update.")
+			} else if len(now) == 1 && now[0].State != nil {
+				m.State.Gaps = now[0].State.Gaps
+			}
+		}
 		respondWithJSON(w, http.StatusAccepted, m)
 	}
 }

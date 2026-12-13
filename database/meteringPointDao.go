@@ -442,6 +442,8 @@ func registerMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, username, p
 }
 
 func moveMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, username, sParticipantId, dParticipantId, meterId string) error {
+	// without the cancel of ctx, like registerMeteringPoint: a client that goes away does not roll the move back
+	ctx = context.WithoutCancel(ctx)
 	// The UPDATE below scopes the source by tenant, but the target participant
 	// comes from the path unchecked — assert it belongs to the caller's tenant,
 	// otherwise a metering point could be moved onto a foreign participant (and
@@ -461,11 +463,25 @@ func moveMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, username, sPart
 	if err != nil {
 		return model.ErrUpdateMeter(err)
 	}
-	// one statement: no transaction needed
-	if _, err := db.Exec(statement); err != nil {
-		return model.ErrUpdateMeter(err)
-	}
-	return nil
+	// the supply gaps (platform#310) belong to the member: they move with the metering point, in one transaction.
+	// The gap rows can hit the key of the gaps only if the target member already holds a gap with the same start,
+	// which the key of the metering point entry practically prevents.
+	return inTx(ctx, db, func(tx *sqlx.Tx) error {
+		res, err := tx.ExecContext(ctx, statement)
+		if err != nil {
+			return model.ErrUpdateMeter(err)
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return model.ErrUpdateMeter(err)
+		} else if n == 0 {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE `+TABLE_METERINGPOINT_GAP+` SET participant_id = $4
+			WHERE tenant = $1 AND metering_point_id = $2 AND participant_id = $3`, tenant, meterId, sParticipantId, dParticipantId); err != nil {
+			return model.ErrUpdateMeter(err)
+		}
+		return nil
+	})
 }
 
 func UpdateMeteringPointPartial(ctx context.Context, db *sqlx.DB, tenant, username, participantId, meterId string, values map[string]interface{}) error {
@@ -777,10 +793,12 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 
 	// without the cancel of ctx, as the single Exec before: a client that goes away does not roll back the status
 	ctx = context.WithoutCancel(ctx)
-	return inTx(ctx, db, func(tx *sqlx.Tx) error {
+	var recorded []gapRow
+	err = inTx(ctx, db, func(tx *sqlx.Tx) error {
 		// only a given date is a real restart date; before the update, which resets inactivesince (platform#310)
 		if processState == model.ACTIVE && activeSince != nil && !withoutGap {
-			if err := recordMeteringPointGaps(ctx, tx, tenant, meterId, []civil.Date{*activeSince}); err != nil {
+			var err error
+			if recorded, err = recordMeteringPointGaps(ctx, tx, tenant, meterId, []civil.Date{*activeSince}); err != nil {
 				return model.ErrStatusMeter(err)
 			}
 		}
@@ -793,6 +811,10 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 		}
 		return nil
 	})
+	if err == nil {
+		logRecordedGaps(ctx, tenant, recorded)
+	}
+	return err
 }
 
 func meteringPointRevoke(ctx context.Context, db *sqlx.DB, tenant, meterId string, consentEnd civil.Date) error {
@@ -1190,7 +1212,8 @@ func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string,
 
 	// without the cancel of ctx, as before inTx: SyncMeteringPoints gives 10 s, a long list must not roll back
 	ctx = context.WithoutCancel(ctx)
-	return inTx(ctx, db, func(sqlTx *sqlx.Tx) error {
+	var recorded []gapRow
+	err := inTx(ctx, db, func(sqlTx *sqlx.Tx) error {
 		tx := goqu.NewTx("postgres", sqlTx)
 		for _, m := range tml {
 			dbMeter := model.ConvertToDbMeter(m)
@@ -1205,9 +1228,11 @@ func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string,
 					When(goqu.COALESCE(goqu.C("activesince"), dbMeter.ActiveSince).Gte(dbMeter.ActiveSince), dbMeter.ActiveSince).Else(goqu.C("activesince"))
 			}
 			// before the update, which sets the status ACTIVE (platform#310)
-			if err := recordMeteringPointGaps(ctx, sqlTx, tenant, []string{m.MeteringPoint}, starts[m.MeteringPoint]); err != nil {
+			gaps, err := recordMeteringPointGaps(ctx, sqlTx, tenant, []string{m.MeteringPoint}, starts[m.MeteringPoint])
+			if err != nil {
 				return model.ErrUpdateMeter(err)
 			}
+			recorded = append(recorded, gaps...)
 			updateMeter := tx.Update(TABLE_METERINGPOINT).
 				Set(record).
 				Where(goqu.Ex{
@@ -1254,6 +1279,10 @@ func UpdateActiveMeteringPoints(ctx context.Context, db *sqlx.DB, tenant string,
 		}
 		return nil
 	})
+	if err == nil {
+		logRecordedGaps(ctx, tenant, recorded)
+	}
+	return err
 }
 
 func findMeteringPointsForTenant(ctx context.Context, db *sqlx.DB, tenant string) ([]*model.MeteringPoint, error) {
