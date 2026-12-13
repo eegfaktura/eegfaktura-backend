@@ -461,11 +461,23 @@ func moveMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, username, sPart
 	if err != nil {
 		return model.ErrUpdateMeter(err)
 	}
-	// one statement: no transaction needed
-	if _, err := db.Exec(statement); err != nil {
-		return model.ErrUpdateMeter(err)
-	}
-	return nil
+	// the supply gaps (platform#310) belong to the member: they move with the metering point, in one transaction
+	return inTx(ctx, db, func(tx *sqlx.Tx) error {
+		res, err := tx.ExecContext(ctx, statement)
+		if err != nil {
+			return model.ErrUpdateMeter(err)
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return model.ErrUpdateMeter(err)
+		} else if n == 0 {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE `+TABLE_METERINGPOINT_GAP+` SET participant_id = $4
+			WHERE tenant = $1 AND metering_point_id = $2 AND participant_id = $3`, tenant, meterId, sParticipantId, dParticipantId); err != nil {
+			return model.ErrUpdateMeter(err)
+		}
+		return nil
+	})
 }
 
 func UpdateMeteringPointPartial(ctx context.Context, db *sqlx.DB, tenant, username, participantId, meterId string, values map[string]interface{}) error {

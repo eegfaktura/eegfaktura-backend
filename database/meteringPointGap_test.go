@@ -223,7 +223,7 @@ func TestGetParticipant_returnsTheErrorOfTheGapQuery(t *testing.T) {
 	mock.ExpectQuery(`FROM "base"."meteringpoint"`).WillReturnRows(sqlmock.NewRows([]string{"metering_point_id"}).AddRow("AT0020001110000010011111001"))
 	mock.ExpectQuery(`FROM "base"."meteringpoint_gap"`).WillReturnError(errors.New("gap query failed"))
 
-	_, err := getParticipant(context.Background(), dbx, "c3100000-0000-0000-0000-000000000001")
+	_, err := getParticipant(context.Background(), dbx, "TE000310", "c3100000-0000-0000-0000-000000000001")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "gap query failed")

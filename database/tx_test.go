@@ -58,7 +58,7 @@ var activeMeter = []model.Meter{{MeteringPoint: "AT00300000000000000000000000000
 func TestUpdateActiveMeteringPoints_failedUpdateRollsBack(t *testing.T) {
 	dbx, mock := newTxMock(t)
 	mock.ExpectBegin()
-	mock.ExpectExec(`INSERT INTO base.meteringpoint_gap`).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(`INSERT INTO base.meteringpoint_gap`).WillReturnRows(sqlmock.NewRows([]string{"metering_point_id", "participant_id", "gap_from", "gap_to"}))
 	mock.ExpectQuery(`UPDATE "base"."meteringpoint"`).WillReturnError(errors.New("update failed"))
 	mock.ExpectRollback()
 
@@ -71,7 +71,7 @@ func TestUpdateActiveMeteringPoints_failedUpdateRollsBack(t *testing.T) {
 func TestUpdateActiveMeteringPoints_commitErrorReachesCaller(t *testing.T) {
 	dbx, mock := newTxMock(t)
 	mock.ExpectBegin()
-	mock.ExpectExec(`INSERT INTO base.meteringpoint_gap`).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(`INSERT INTO base.meteringpoint_gap`).WillReturnRows(sqlmock.NewRows([]string{"metering_point_id", "participant_id", "gap_from", "gap_to"}))
 	mock.ExpectQuery(`UPDATE "base"."meteringpoint"`).WillReturnRows(sqlmock.NewRows([]string{"participant_id"}))
 	mock.ExpectCommit().WillReturnError(errCommit)
 
@@ -103,7 +103,7 @@ func TestAddTariff_cancelledContextStillCommits(t *testing.T) {
 func TestUpdateActiveMeteringPoints_cancelledContextStillCommits(t *testing.T) {
 	dbx, mock := newTxMock(t)
 	mock.ExpectBegin()
-	mock.ExpectExec(`INSERT INTO base.meteringpoint_gap`).WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectQuery(`INSERT INTO base.meteringpoint_gap`).WillReturnRows(sqlmock.NewRows([]string{"metering_point_id", "participant_id", "gap_from", "gap_to"}))
 	mock.ExpectQuery(`UPDATE "base"."meteringpoint"`).WillReturnRows(sqlmock.NewRows([]string{"participant_id"}))
 	mock.ExpectCommit()
 

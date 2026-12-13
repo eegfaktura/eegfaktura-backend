@@ -41,7 +41,7 @@ func (db *sqlDatabase) GetParticipant(ctx context.Context, tenant, participantId
 	if err := assertParticipantTenant(ctx, db.db, tenant, participantId); err != nil {
 		return nil, err
 	}
-	return getParticipant(ctx, db.db, participantId)
+	return getParticipant(ctx, db.db, tenant, participantId)
 }
 
 func (db *sqlDatabase) GetParticipantByName(ctx context.Context, tenant, email string) ([]*model.EegParticipant, error) {
@@ -65,7 +65,7 @@ func (db *sqlDatabase) QueryParticipant(ctx context.Context, tenant, participant
 	if err := assertParticipantTenant(ctx, db.db, tenant, participantId); err != nil {
 		return nil, err
 	}
-	return queryParticipant(ctx, db.db, participantId)
+	return queryParticipant(ctx, db.db, tenant, participantId)
 }
 
 func (db *sqlDatabase) ImportParticipant(ctx context.Context, tenant, username string, participant *model.EegParticipant) error {
@@ -208,7 +208,7 @@ func getParticipants(ctx context.Context, db *sqlx.DB, tenant string) ([]*model.
 	return participants, nil
 }
 
-func getParticipant(ctx context.Context, db *sqlx.DB, participantId string) (*model.EegParticipant, error) {
+func getParticipant(ctx context.Context, db *sqlx.DB, tenant, participantId string) (*model.EegParticipant, error) {
 	participant := &model.EegParticipant{}
 
 	stmt, _, err := buildParticipantQueryStmt().
@@ -224,7 +224,7 @@ func getParticipant(ctx context.Context, db *sqlx.DB, participantId string) (*mo
 	}
 
 	if participant != nil {
-		err = completeParticipant(ctx, db, participant)
+		err = completeParticipant(ctx, db, tenant, participant)
 		if err != nil {
 			log.WithContext(ctx).Errorf("Cannot fetch Participant correct: %s", err.Error())
 			return participant, err
@@ -267,7 +267,7 @@ func getParticipantByName(ctx context.Context, db *sqlx.DB, tenant, email string
 	return participants, nil
 }
 
-func queryParticipant(ctx context.Context, db *sqlx.DB, participantId string) (*model.EegParticipant, error) {
+func queryParticipant(ctx context.Context, db *sqlx.DB, tenant, participantId string) (*model.EegParticipant, error) {
 	var participant model.EegParticipant = model.EegParticipant{}
 
 	sql, _, err := buildParticipantQueryStmt().
@@ -282,7 +282,7 @@ func queryParticipant(ctx context.Context, db *sqlx.DB, participantId string) (*
 		return nil, model.ErrGetParticipant(err)
 	}
 
-	err = completeParticipant(ctx, db, &participant)
+	err = completeParticipant(ctx, db, tenant, &participant)
 	if err != nil {
 		return nil, err
 	}
@@ -914,7 +914,7 @@ func completeParticipants(ctx context.Context, db *sqlx.DB, tenant string, parti
 	return nil
 }
 
-func completeParticipant(ctx context.Context, db *sqlx.DB, participant *model.EegParticipant) error {
+func completeParticipant(ctx context.Context, db *sqlx.DB, tenant string, participant *model.EegParticipant) error {
 	participantId := participant.Id.String()
 	stmt, _, err := buildGetParticipantQuery().Where(
 		goqu.C("participant_id").Table("meteringpoint").Schema("base").Eq(participantId)).ToSQL()
@@ -931,7 +931,7 @@ func completeParticipant(ctx context.Context, db *sqlx.DB, participant *model.Ee
 		log.WithContext(ctx).Debugf("Participant (%+v) with zero Meteringpoints", participant.Id.String())
 		participant.MeteringPoint = make([]*model.MeteringPoint, 0)
 	}
-	if err = attachMeteringPointGaps(ctx, db, participant.MeteringPoint, goqu.C("participant_id").Eq(participantId)); err != nil {
+	if err = attachMeteringPointGaps(ctx, db, participant.MeteringPoint, goqu.C("tenant").Eq(tenant), goqu.C("participant_id").Eq(participantId)); err != nil {
 		return model.ErrCompleteParticipant(err)
 	}
 	return nil
@@ -959,7 +959,7 @@ func findParticipantByMeteringPoint(ctx context.Context, db *sqlx.DB, tenant, me
 		log.WithContext(ctx).WithError(err).WithField("SQL", "SELECT").Info("SQL statement failed")
 		return nil, err
 	}
-	err = completeParticipant(ctx, db, &participant)
+	err = completeParticipant(ctx, db, tenant, &participant)
 	if err != nil {
 		return nil, err
 	}
