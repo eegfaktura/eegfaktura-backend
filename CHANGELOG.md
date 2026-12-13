@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.28.0] – 2026-12-13
+
 ### Added
 - **Support corrects or deletes a stored supply gap** (platform#311). gRPC `UpdateEegRequest.UPDATE_CLASS` gets `SUPPLYGAP = 5`
   (`proto/admin.proto`; caller: eegfaktura-admin-backend). Required: `tenant`, `participantId`, `meteringPoint`,
