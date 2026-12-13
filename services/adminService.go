@@ -160,19 +160,21 @@ func updateSupplyGap(ctx context.Context, db database.Database, request *protobu
 	invalid := func(msg string) (*protobuf.UpdateEegReply, error) {
 		return &protobuf.UpdateEegReply{Status: 400, Message: "Can not update SUPPLYGAP due to " + msg}, nil
 	}
-	gapFrom, err := civil.ParseDate(gapFromValue)
+	// strictly YYYY-MM-DD: civil.ParseDate also takes other forms and rolls 2026-11-31 over to 2026-12-01
+	parseDay := func(v string) (civil.Date, error) { return civil.ParseDateLayout("2006-01-02", v) }
+	gapFrom, err := parseDay(gapFromValue)
 	if err != nil {
 		return invalid("an invalid gapFrom date!")
 	}
-	fromValue, hasFrom := request.Value["from"]
-	toValue, hasTo := request.Value["to"]
+	fromValue, toValue := request.Value["from"], request.Value["to"]
+	hasFrom, hasTo := fromValue != "", toValue != "" // an empty value counts as absent, like gapFrom
 	var from, to *civil.Date
 	switch {
 	case hasFrom != hasTo:
 		return invalid("only one of from and to!")
 	case hasFrom:
-		f, errFrom := civil.ParseDate(fromValue)
-		t, errTo := civil.ParseDate(toValue)
+		f, errFrom := parseDay(fromValue)
+		t, errTo := parseDay(toValue)
 		if errFrom != nil || errTo != nil {
 			return invalid("an invalid from or to date!")
 		}
@@ -185,10 +187,12 @@ func updateSupplyGap(ctx context.Context, db database.Database, request *protobu
 	switch {
 	case errors.Is(err, database.ErrGapNotFound):
 		return &protobuf.UpdateEegReply{Status: 404, Message: "Can not update SUPPLYGAP, the gap was not found!"}, nil
-	case errors.Is(err, database.ErrGapInvalid):
+	case errors.Is(err, database.ErrGapOverlap):
 		return invalid("an overlap with another gap!")
+	case errors.Is(err, database.ErrGapInvalid):
+		return invalid("an incomplete or reversed range!")
 	case err != nil:
-		logrus.Error(err)
+		logrus.WithContext(ctx).Error(err)
 		return &protobuf.UpdateEegReply{Status: 500, Message: "Can not update SUPPLYGAP due to a database issue!"}, err
 	}
 	return &protobuf.UpdateEegReply{Status: 201, Message: "SUPPLYGAP updated successfully"}, nil

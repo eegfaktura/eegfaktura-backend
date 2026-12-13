@@ -44,8 +44,15 @@ func TestUpdateSupplyGap(t *testing.T) {
 		"only from":         {withValue("to", ""), 400},
 		"only to":           {withValue("from", ""), 400},
 		"bad from":          {withValue("from", "2026-13-01"), 400},
-		"bad to":            {withValue("to", "tomorrow"), 400},
-		"from after to":     {withValue("from", "2026-10-16"), 400},
+		"rolled-over day":   {withValue("from", "2026-02-31"), 400}, // 2026-03-03 with civil.ParseDate
+		"other date form":   {withValue("gapFrom", "20261010"), 400},
+		"empty from, to set": {func() *protobuf.UpdateEegRequest {
+			r := withValue("gapFrom", "2026-10-10")
+			r.Value["from"] = ""
+			return r
+		}(), 400},
+		"bad to":        {withValue("to", "tomorrow"), 400},
+		"from after to": {withValue("from", "2026-10-16"), 400},
 	} {
 		db, mock, err := dbmock.New()
 		require.NoError(t, err)
@@ -79,12 +86,14 @@ func TestUpdateSupplyGap(t *testing.T) {
 		assert.Equal(t, int32(201), reply.Status)
 	})
 	t.Run("delete: 201", func(t *testing.T) {
-		reply, err := run(t, req("TE000311", str(pid), str(meter), map[string]string{"gapFrom": "2026-10-10"}), func(m sqlmock.Sqlmock) {
-			deleteGap(m, 1)
-			m.ExpectCommit()
-		})
-		assert.NoError(t, err)
-		assert.Equal(t, int32(201), reply.Status)
+		for _, v := range []map[string]string{{"gapFrom": "2026-10-10"}, {"gapFrom": "2026-10-10", "from": "", "to": ""}} {
+			reply, err := run(t, req("TE000311", str(pid), str(meter), v), func(m sqlmock.Sqlmock) {
+				deleteGap(m, 1)
+				m.ExpectCommit()
+			})
+			assert.NoError(t, err)
+			assert.Equal(t, int32(201), reply.Status, "empty from/to count as absent")
+		}
 	})
 	t.Run("gap not found: 404", func(t *testing.T) {
 		reply, err := run(t, ok, func(m sqlmock.Sqlmock) {

@@ -105,7 +105,7 @@ func TestChangeMeteringPointGap(t *testing.T) {
 		} {
 			reset()
 			before := gaps()
-			assert.ErrorIs(t, db.ChangeMeteringPointGap(ctx, tenant, pid, meter, d("2026-10-10"), dp(r[0]), dp(r[1])), ErrGapInvalid, name)
+			assert.ErrorIs(t, db.ChangeMeteringPointGap(ctx, tenant, pid, meter, d("2026-10-10"), dp(r[0]), dp(r[1])), ErrGapOverlap, name)
 			assert.Equal(t, before, gaps(), name) // the delete is rolled back
 		}
 	})
@@ -113,6 +113,9 @@ func TestChangeMeteringPointGap(t *testing.T) {
 		reset()
 		before := gaps()
 		assert.ErrorIs(t, db.ChangeMeteringPointGap(ctx, tenant, pid, meter, d("2026-10-10"), dp("2026-10-15"), dp("2026-10-14")), ErrGapInvalid)
+		assert.Equal(t, before, gaps())
+		// only one end given: invalid, not a delete
+		assert.ErrorIs(t, db.ChangeMeteringPointGap(ctx, tenant, pid, meter, d("2026-10-10"), dp("2026-10-08"), nil), ErrGapInvalid)
 		assert.Equal(t, before, gaps())
 	})
 }

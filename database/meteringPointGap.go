@@ -16,8 +16,10 @@ const TABLE_METERINGPOINT_GAP = "base.meteringpoint_gap"
 var (
 	// ErrGapNotFound: no gap with that start for the tenant, metering point and member.
 	ErrGapNotFound = errors.New("supply gap not found")
-	// ErrGapInvalid: the new range is empty (from after to) or overlaps another gap of the same metering point and member.
+	// ErrGapInvalid: only one end of the new range given, or from after to.
 	ErrGapInvalid = errors.New("invalid supply gap")
+	// ErrGapOverlap: the new range overlaps another gap of the same metering point and member.
+	ErrGapOverlap = errors.New("supply gap overlaps another one")
 )
 
 // recordMeteringPointGaps stores the supply gap of a metering point that is set ACTIVE again at the same member
@@ -90,8 +92,9 @@ func attachMeteringPointGaps(ctx context.Context, db sqlx.QueryerContext, points
 
 // ChangeMeteringPointGap changes or deletes the gap that starts at gapFrom (platform#311, support corrects a gap). With
 // newFrom and newTo the gap becomes [newFrom, newTo]; without both it is deleted. The primary key contains gap_from, so
-// a change is a delete and an insert in one transaction. ErrGapNotFound: no such gap; ErrGapInvalid: newFrom after
-// newTo, or the new range overlaps another gap of the same tenant, metering point and member (the days are included).
+// a change is a delete and an insert in one transaction. ErrGapNotFound: no such gap; ErrGapInvalid: only one of
+// newFrom and newTo, or newFrom after newTo; ErrGapOverlap: the new range overlaps another gap of the same tenant,
+// metering point and member (the days are included).
 func (db *sqlDatabase) ChangeMeteringPointGap(ctx context.Context, tenant, participantId, meter string, gapFrom civil.Date, newFrom, newTo *civil.Date) error {
 	return inTx(ctx, db.db, func(tx *sqlx.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM `+TABLE_METERINGPOINT_GAP+`
@@ -105,10 +108,10 @@ func (db *sqlDatabase) ChangeMeteringPointGap(ctx context.Context, tenant, parti
 		} else if n == 0 {
 			return ErrGapNotFound
 		}
-		if newFrom == nil || newTo == nil {
+		if newFrom == nil && newTo == nil {
 			return nil
 		}
-		if newFrom.After(*newTo) {
+		if newFrom == nil || newTo == nil || newFrom.After(*newTo) {
 			return ErrGapInvalid
 		}
 		var overlaps bool
@@ -118,7 +121,7 @@ func (db *sqlDatabase) ChangeMeteringPointGap(ctx context.Context, tenant, parti
 			return err
 		}
 		if overlaps {
-			return ErrGapInvalid
+			return ErrGapOverlap
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO `+TABLE_METERINGPOINT_GAP+` (tenant, metering_point_id, participant_id, gap_from, gap_to)
 			VALUES ($1, $3, $2, $4, $5)`, tenant, participantId, meter, newFrom.String(), newTo.String())

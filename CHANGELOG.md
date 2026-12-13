@@ -12,10 +12,12 @@ this changelog highlights the changes relevant for overview and operations.
 - **Support corrects or deletes a stored supply gap** (platform#311). gRPC `UpdateEegRequest.UPDATE_CLASS` gets `SUPPLYGAP = 5`
   (`proto/admin.proto`; caller: eegfaktura-admin-backend). Required: `tenant`, `participantId`, `meteringPoint`,
   `value["gapFrom"]` (YYYY-MM-DD, the start of the stored gap); optional `value["from"]` and `value["to"]`: both given
-  change the gap to [from, to], both absent delete it. Replies (`UpdateEegReply.status`): 201 done; 400 invalid date, from
-  after to, only one of from/to, or an overlap with another gap of the same tenant, metering point and member; 404 gap not
-  found; 501 tenant, participant, metering point or gapFrom missing; 500 database error. A change is a delete and an insert
-  in one transaction.
+  change the gap to [from, to], both absent or empty delete it. Dates strictly YYYY-MM-DD (no roll-over: 2026-11-31 is
+  invalid). Replies (`UpdateEegReply.status`): 201 done; 400 invalid date, from after to, only one of from/to, or an
+  overlap with another gap of the same tenant, metering point and member; 404 gap not found; 501 tenant, participant,
+  metering point or gapFrom missing; a database error is a gRPC error (like the other update classes). A change is a
+  delete and an insert in one transaction (`created_at` becomes the time of the change). The new range is not checked
+  against the entry's active window: support's decision. admin-backend reads the table (README, readers).
 - **Gaps of a metering point at the same member are stored** (platform#310, reported by support). When a metering point
   with status INACTIVE and an end date (`inactivesince` before 2999-12-31) is set ACTIVE again, the days in between (the
   day after `inactivesince` to the day before the new start, both included; none if the new start is the next day or
