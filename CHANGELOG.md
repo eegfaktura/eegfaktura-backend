@@ -16,13 +16,15 @@ this changelog highlights the changes relevant for overview and operations.
     so it has none.
   - 7: no gap for an entry that was never active (`activesince` NULL, e.g. INIT, revoked with an end date, then ABSCHLUSS).
   - 8a: the answer of `PUT .../meteringpoint/{pid}/{mid}` carries the stored gaps, not the ones of the request.
-  - 8b: changing a gap (gRPC SUPPLYGAP) is serialized per tenant, member and metering point (advisory lock), so two changes
-    at the same time cannot both pass the overlap check.
+  - 8b: changing a gap (gRPC SUPPLYGAP) is serialized per tenant, member and metering point (advisory lock), so two
+    support changes at the same time cannot both pass the overlap check. A reactivation (recording a gap) does not take
+    the lock.
   - 8c: the gaps of a member are read with the tenant, like its metering points.
   - 8d: a gap change is refused (400, `ErrGapActive`) if the new range contains the day of the first activation
     (`activesince`) or reaches the end date (`inactivesince`) of the entry. Not checked: periods between two gaps and the
     time after the last gap of an active entry; the data has no reliable restart date there (activesince stays at the first
-    activation, inactivesince is reset by every reactivation).
+    activation, inactivesince is reset by every reactivation). If "Aktiv seit" is moved past an existing gap, that gap
+    can only be deleted (the next reactivation records it again), not changed.
 - gRPC `UpdateEegRequest` class SUPPLYGAP (contract change, caller: eegfaktura-admin-backend, which forwards
   `reply.message` to eegfaktura-admin): a missing tenant, member, metering point or `gapFrom` is answered with status 400
   (was 501, which the admin reads as "class unknown"); the messages of 400 and 404 are short German sentences for support
@@ -31,7 +33,7 @@ this changelog highlights the changes relevant for overview and operations.
   unchanged.
 
 ### Added
-- Log events for supply gaps with `event.action` `metering.gap.recorded` (a reactivation recorded a gap),
+- Log events for supply gaps with `event.action` `metering.gap.recorded` (a reactivation recorded a gap, logged after the commit),
   `metering.gap.changed`, `metering.gap.deleted` (support, SUPPLYGAP), `metering.gap.refused` and `metering.gap.failed`,
   with `tenant`, `meteringPointId`, `participantId` and `gap.from`/`gap.to` (3).
 

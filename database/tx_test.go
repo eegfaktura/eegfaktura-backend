@@ -110,3 +110,15 @@ func TestUpdateActiveMeteringPoints_cancelledContextStillCommits(t *testing.T) {
 	assert.NoError(t, UpdateActiveMeteringPoints(cancelledCtx(), dbx, "TE000001", activeMeter))
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
+
+func TestMoveMeteringPoint_cancelledContextStillCommits(t *testing.T) {
+	dbx, mock := newTxMock(t)
+	mock.ExpectQuery(`SELECT "tenant" FROM "base"."participant"`).WillReturnRows(sqlmock.NewRows([]string{"tenant"}).AddRow("TE000001"))
+	mock.ExpectBegin()
+	mock.ExpectExec(`UPDATE "base"."meteringpoint"`).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(`UPDATE base.meteringpoint_gap`).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	assert.NoError(t, moveMeteringPoint(cancelledCtx(), dbx, "TE000001", "sepp", "p-1", "p-2", "AT0030000000000000000000000000001"))
+	assert.NoError(t, mock.ExpectationsWereMet())
+}

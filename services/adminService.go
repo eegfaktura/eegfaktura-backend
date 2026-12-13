@@ -155,8 +155,15 @@ func (r *AdminService) UpdateValue(ctx context.Context, request *protobuf.Update
 func updateSupplyGap(ctx context.Context, db database.Database, request *protobuf.UpdateEegRequest) (*protobuf.UpdateEegReply, error) {
 	gapFromValue := request.Value["gapFrom"]
 	refuse := func(status int32, msg string) (*protobuf.UpdateEegReply, error) {
-		logrus.WithContext(ctx).WithFields(logrus.Fields{"event.action": "metering.gap.refused", "event.outcome": "failure",
-			"event.reason": msg, "tenant": request.Tenant}).Warn("supply gap change refused")
+		fields := logrus.Fields{"event.action": "metering.gap.refused", "event.outcome": "failure", "event.reason": msg,
+			"tenant": request.Tenant, "gap.from": gapFromValue}
+		if request.MeteringPoint != nil {
+			fields["meteringPointId"] = *request.MeteringPoint
+		}
+		if request.ParticipantId != nil {
+			fields["participantId"] = *request.ParticipantId
+		}
+		logrus.WithContext(ctx).WithFields(fields).Warn("supply gap change refused")
 		return &protobuf.UpdateEegReply{Status: status, Message: msg}, nil
 	}
 	if request.Tenant == "" || request.ParticipantId == nil || *request.ParticipantId == "" ||

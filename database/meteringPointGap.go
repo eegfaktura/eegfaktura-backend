@@ -26,6 +26,14 @@ var (
 	ErrGapActive = errors.New("supply gap reaches into an active period")
 )
 
+// gapRow is a row of base.meteringpoint_gap (without tenant and created_at).
+type gapRow struct {
+	MeteringPointId string     `db:"metering_point_id"`
+	ParticipantId   string     `db:"participant_id"`
+	From            civil.Date `db:"gap_from"`
+	To              civil.Date `db:"gap_to"`
+}
+
 // recordMeteringPointGaps stores the supply gap of a metering point that is set ACTIVE again at the same member
 // (platform#310): the days from inactivesince + 1 to the day before the new start, both included.
 //
@@ -38,21 +46,18 @@ var (
 //     after inactivesince counts; an activation on the next day leaves no gap.
 //
 // A gap with the same start is overwritten (the last activation wins). Call it in the transaction of the update,
-// before inactivesince is reset.
-func recordMeteringPointGaps(ctx context.Context, tx sqlx.ExtContext, tenant string, meterIds []string, starts []civil.Date) error {
+// before inactivesince is reset. It returns the rows it stored: the caller logs them with logRecordedGaps after the
+// commit. It does not take the advisory lock of ChangeMeteringPointGap (a reactivation and a support change at the
+// same time are not serialized).
+func recordMeteringPointGaps(ctx context.Context, tx sqlx.ExtContext, tenant string, meterIds []string, starts []civil.Date) ([]gapRow, error) {
 	if len(meterIds) == 0 || len(starts) == 0 {
-		return nil
+		return nil, nil
 	}
 	days := make([]string, len(starts))
 	for i, d := range starts {
 		days[i] = d.String()
 	}
-	var recorded []struct {
-		MeteringPointId string     `db:"metering_point_id"`
-		ParticipantId   string     `db:"participant_id"`
-		From            civil.Date `db:"gap_from"`
-		To              civil.Date `db:"gap_to"`
-	}
+	var recorded []gapRow
 	err := sqlx.SelectContext(ctx, tx, &recorded, `INSERT INTO `+TABLE_METERINGPOINT_GAP+` (tenant, metering_point_id, participant_id, gap_from, gap_to)
 		SELECT m.tenant, m.metering_point_id, m.participant_id, m.inactivesince + 1, s.start - 1
 		FROM `+TABLE_METERINGPOINT+` m
@@ -62,18 +67,20 @@ func recordMeteringPointGaps(ctx context.Context, tx sqlx.ExtContext, tenant str
 		ON CONFLICT (tenant, metering_point_id, participant_id, gap_from) DO UPDATE SET gap_to = EXCLUDED.gap_to
 		RETURNING metering_point_id, participant_id, gap_from, gap_to`,
 		tenant, pq.Array(meterIds), pq.Array(days), model.F_ASSIGNED, model.S_INACTIVE)
-	if err != nil {
-		return err
-	}
-	for _, r := range recorded {
-		logGap(ctx, "metering.gap.recorded", tenant, r.MeteringPointId, r.ParticipantId, &r.From, &r.To)
-	}
-	return nil
+	return recorded, err
 }
 
-// logGap logs a change of a supply gap (platform#310/#311) as an event; for a deleted gap from is its start and to is nil.
-func logGap(ctx context.Context, action, tenant, meter, participantId string, from, to *civil.Date) {
-	fields := log.Fields{"event.action": action, "event.outcome": "success", "tenant": tenant,
+// logRecordedGaps logs the gaps a reactivation recorded, after the transaction committed.
+func logRecordedGaps(ctx context.Context, tenant string, rows []gapRow) {
+	for _, r := range rows {
+		logGap(ctx, "recorded", tenant, r.MeteringPointId, r.ParticipantId, &r.From, &r.To)
+	}
+}
+
+// logGap logs a change of a supply gap (platform#310/#311) as the event metering.gap.<verb> (recorded, changed,
+// deleted); for a deleted gap from is its start and to is nil.
+func logGap(ctx context.Context, verb, tenant, meter, participantId string, from, to *civil.Date) {
+	fields := log.Fields{"event.action": "metering.gap." + verb, "event.outcome": "success", "tenant": tenant,
 		"meteringPointId": meter, "participantId": participantId}
 	if from != nil {
 		fields["gap.from"] = from.String()
@@ -81,7 +88,7 @@ func logGap(ctx context.Context, action, tenant, meter, participantId string, fr
 	if to != nil {
 		fields["gap.to"] = to.String()
 	}
-	log.WithContext(ctx).WithFields(fields).Info("supply gap " + action[len("metering.gap."):])
+	log.WithContext(ctx).WithFields(fields).Info("supply gap " + verb)
 }
 
 // attachMeteringPointGaps sets State.Gaps (ascending) of the metering points from base.meteringpoint_gap with one query;
@@ -96,12 +103,7 @@ func attachMeteringPointGaps(ctx context.Context, db sqlx.QueryerContext, points
 	if err != nil {
 		return err
 	}
-	var rows []struct {
-		MeteringPointId string     `db:"metering_point_id"`
-		ParticipantId   string     `db:"participant_id"`
-		From            civil.Date `db:"gap_from"`
-		To              civil.Date `db:"gap_to"`
-	}
+	var rows []gapRow
 	if err = sqlx.SelectContext(ctx, db, &rows, stmt, args...); err != nil {
 		return err
 	}
@@ -131,6 +133,10 @@ func attachMeteringPointGaps(ctx context.Context, db sqlx.QueryerContext, points
 // Active periods in between are not known: activesince is the first activation and stays, inactivesince is reset to
 // 2999-12-31 by every reactivation, and a restart date is stored only as the end of its gap. So only the two ends above
 // are checked; a range moved into the days between two gaps (or after the last gap of an active entry) is support's decision.
+// If "Aktiv seit" is later moved past an existing gap, that gap can only be deleted (and recorded again by the next
+// reactivation), not changed.
+//
+// The lock serializes support changes only; recordMeteringPointGaps (a reactivation) does not take it.
 func (db *sqlDatabase) ChangeMeteringPointGap(ctx context.Context, tenant, participantId, meter string, gapFrom civil.Date, newFrom, newTo *civil.Date) error {
 	err := inTx(ctx, db.db, func(tx *sqlx.Tx) error {
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
@@ -182,9 +188,9 @@ func (db *sqlDatabase) ChangeMeteringPointGap(ctx context.Context, tenant, parti
 		return err
 	}
 	if newFrom == nil {
-		logGap(ctx, "metering.gap.deleted", tenant, meter, participantId, &gapFrom, nil)
+		logGap(ctx, "deleted", tenant, meter, participantId, &gapFrom, nil)
 	} else {
-		logGap(ctx, "metering.gap.changed", tenant, meter, participantId, newFrom, newTo)
+		logGap(ctx, "changed", tenant, meter, participantId, newFrom, newTo)
 	}
 	return nil
 }

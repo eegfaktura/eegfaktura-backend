@@ -112,21 +112,27 @@ func TestMeteringPointGapReview(t *testing.T) {
 	})
 	t.Run("two changes at the same time cannot both pass the overlap check", func(t *testing.T) {
 		meter := newMeter(pidA, "ACTIVE", "2026-01-01", "2999-12-31")
-		exec(`INSERT INTO base.meteringpoint_gap (tenant, metering_point_id, participant_id, gap_from, gap_to)
-			VALUES ($1, $3, $2, '2026-10-20', '2026-10-24')`, tenant, pidA, meter)
-		from, to := civil.DateFor(2026, 10, 16), civil.DateFor(2026, 10, 18)
-		results := make([]error, 2)
-		var wg sync.WaitGroup
-		for i, gapFrom := range []civil.Date{civil.DateFor(2026, 10, 10), civil.DateFor(2026, 10, 20)} {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				results[i] = db.ChangeMeteringPointGap(ctx, tenant, pidA, meter, gapFrom, &from, &to)
-			}()
+		to := civil.DateFor(2026, 10, 18)
+		// repeated: the race is a matter of milliseconds, without the lock it shows within a few rounds
+		for round := 0; round < 40; round++ {
+			exec(`DELETE FROM base.meteringpoint_gap WHERE metering_point_id = $1`, meter)
+			exec(`INSERT INTO base.meteringpoint_gap (tenant, metering_point_id, participant_id, gap_from, gap_to) VALUES
+				($1, $3, $2, '2026-10-10', '2026-10-14'), ($1, $3, $2, '2026-10-20', '2026-10-24')`, tenant, pidA, meter)
+			// the new ranges overlap but have different starts: without the lock both pass the check and both insert
+			results := make([]error, 2)
+			var wg sync.WaitGroup
+			for i, gapFrom := range []civil.Date{civil.DateFor(2026, 10, 10), civil.DateFor(2026, 10, 20)} {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					from := civil.DateFor(2026, 10, 16+i)
+					results[i] = db.ChangeMeteringPointGap(ctx, tenant, pidA, meter, gapFrom, &from, &to)
+				}()
+			}
+			wg.Wait()
+			require.Len(t, gapsOf(meter), 2, "round %d: one gap moved to 16./17.-18., the other stays", round)
+			require.True(t, (results[0] == nil) != (results[1] == nil), "round %d: exactly one succeeds: %v", round, results)
 		}
-		wg.Wait()
-		assert.Len(t, gapsOf(meter), 2, "one gap moved to 16.-18., the other stays")
-		assert.True(t, (results[0] == nil) != (results[1] == nil), "exactly one succeeds: %v", results)
 	})
 }
 
