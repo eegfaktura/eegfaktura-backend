@@ -152,6 +152,7 @@ type statusChange struct {
 	status      model.ProcessStatusType
 	statusCode  *int16
 	activeSince civil.NullDate
+	noGap       bool // activeSince is only a fallback (code 156): no supply gap (platform#310)
 	meters      []string
 	codes       []int16 // the codes of the notification
 }
@@ -166,6 +167,7 @@ func rejectionOutcome(codes []int16) statusChange {
 	} else if codesContains(REJECTED_VALID_CODES, codes) {
 		ch.status = model.ACTIVE
 		ch.activeSince = civil.NullDate{Date: civil.Today(), Valid: true}
+		ch.noGap = true
 		ch.codes = []int16{0}
 		ch.statusCode = &ch.codes[0]
 	} else if codesContains(REJECTED_INVALID_CODES, codes) {

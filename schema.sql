@@ -193,6 +193,19 @@ CREATE TABLE IF NOT EXISTS base.meteringpoint
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_meteringpoint_active ON base.meteringpoint (metering_point_id, tenant, flag) where flag = 1;
 
+CREATE TABLE IF NOT EXISTS base.meteringpoint_gap
+(
+    tenant            TEXT      NOT NULL,
+    metering_point_id TEXT      NOT NULL,
+    participant_id    UUID      NOT NULL,
+    gap_from          DATE      NOT NULL,
+    gap_to            DATE      NOT NULL,
+    created_at        TIMESTAMP NOT NULL DEFAULT now(),
+    CONSTRAINT meteringpoint_gap_pk PRIMARY KEY (tenant, metering_point_id, participant_id, gap_from),
+    CONSTRAINT meteringpoint_gap_range CHECK (gap_from <= gap_to),
+    CONSTRAINT meteringpoint_gap_participant_fk FOREIGN KEY (participant_id) REFERENCES base.participant (id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS base.metering_partition_factor
 (
     metering_point_id TEXT    NOT NULL,

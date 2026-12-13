@@ -344,7 +344,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 			default:
 				if ch.status == model.ACTIVE {
 					// ABSCHLUSS or code 156: the date is the grid operator's (platform#272)
-					err = db.ActivateMeteringPointsByGridOperator(ctx, eeg.Id, ch.statusCode, ch.meters, ch.activeSince.Ptr(), getConsentId(consentId))
+					err = db.ActivateMeteringPointsByGridOperator(ctx, eeg.Id, ch.statusCode, ch.meters, ch.activeSince.Ptr(), getConsentId(consentId), ch.noGap)
 				} else {
 					err = db.MeteringPointsSetStatus(ctx, eeg.Id, ch.status, ch.statusCode, ch.meters, ch.activeSince.Ptr(), getConsentId(consentId))
 				}

@@ -66,7 +66,7 @@ func TestMeteringPointsSetStatus_firstActivation(t *testing.T) {
 	gridOperatorDate := civil.DateFor(2026, 12, 15)
 	var code int16 = 0
 	require.NoError(t, db.ActivateMeteringPointsByGridOperator(ctx, tenant, &code,
-		[]string{meterFirst, meterAgain, meterOwner}, &gridOperatorDate, nil))
+		[]string{meterFirst, meterAgain, meterOwner}, &gridOperatorDate, nil, false))
 	require.NoError(t, db.UpdateProcessStatus(ctx, tenant, []string{meterAdmin}, model.ACTIVE, nil, &gridOperatorDate, nil, nil))
 
 	since := func(meter, participant string) (string, string) {
