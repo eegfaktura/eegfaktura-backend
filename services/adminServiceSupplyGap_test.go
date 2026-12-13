@@ -2,8 +2,10 @@ package services
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
+	"time"
 
 	"at.ourproject/vfeeg-backend/database/dbmock"
 	protobuf "at.ourproject/vfeeg-backend/proto"
@@ -36,10 +38,10 @@ func TestUpdateSupplyGap(t *testing.T) {
 		r      *protobuf.UpdateEegRequest
 		status int32
 	}{
-		"no tenant":         {req("", str(pid), str(meter), ok.Value), 501},
-		"no participant":    {req("TE000311", nil, str(meter), ok.Value), 501},
-		"no metering point": {req("TE000311", str(pid), nil, ok.Value), 501},
-		"no gapFrom":        {withValue("gapFrom", ""), 501},
+		"no tenant":         {req("", str(pid), str(meter), ok.Value), 400},
+		"no participant":    {req("TE000311", nil, str(meter), ok.Value), 400},
+		"no metering point": {req("TE000311", str(pid), nil, ok.Value), 400},
+		"no gapFrom":        {withValue("gapFrom", ""), 400},
 		"bad gapFrom":       {withValue("gapFrom", "10.10.2026"), 400},
 		"only from":         {withValue("to", ""), 400},
 		"only to":           {withValue("from", ""), 400},
@@ -59,12 +61,17 @@ func TestUpdateSupplyGap(t *testing.T) {
 		reply, err := updateSupplyGap(context.Background(), db, c.r)
 		assert.NoError(t, err, name)
 		assert.Equal(t, c.status, reply.Status, name)
+		assert.NotEmpty(t, reply.Message, name)
 		assert.NoError(t, mock.ExpectationsWereMet(), name)
 	}
 
 	deleteGap := func(mock sqlmock.Sqlmock, rows int64) {
 		mock.ExpectBegin()
+		mock.ExpectExec(`pg_advisory_xact_lock`).WithArgs("TE000311/" + pid + "/" + meter).WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectExec(`DELETE FROM base.meteringpoint_gap`).WithArgs("TE000311", pid, meter, "2026-10-10").WillReturnResult(sqlmock.NewResult(0, rows))
+	}
+	noEntry := func(mock sqlmock.Sqlmock) { // the metering point has no entry of the member: nothing to check against
+		mock.ExpectQuery(`SELECT activesince, inactivesince`).WillReturnError(sql.ErrNoRows)
 	}
 	run := func(t *testing.T, r *protobuf.UpdateEegRequest, prepare func(sqlmock.Sqlmock)) (*protobuf.UpdateEegReply, error) {
 		db, mock, err := dbmock.New()
@@ -78,6 +85,7 @@ func TestUpdateSupplyGap(t *testing.T) {
 	t.Run("change: 201", func(t *testing.T) {
 		reply, err := run(t, ok, func(m sqlmock.Sqlmock) {
 			deleteGap(m, 1)
+			noEntry(m)
 			m.ExpectQuery(`SELECT EXISTS`).WithArgs("TE000311", pid, meter, "2026-10-08", "2026-10-15").WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 			m.ExpectExec(`INSERT INTO base.meteringpoint_gap`).WithArgs("TE000311", pid, meter, "2026-10-08", "2026-10-15").WillReturnResult(sqlmock.NewResult(0, 1))
 			m.ExpectCommit()
@@ -102,19 +110,34 @@ func TestUpdateSupplyGap(t *testing.T) {
 		})
 		assert.NoError(t, err)
 		assert.Equal(t, int32(404), reply.Status)
+		assert.Equal(t, "Lücke nicht gefunden – bitte neu laden", reply.Message)
 	})
 	t.Run("overlap: 400", func(t *testing.T) {
 		reply, err := run(t, ok, func(m sqlmock.Sqlmock) {
 			deleteGap(m, 1)
+			noEntry(m)
 			m.ExpectQuery(`SELECT EXISTS`).WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 			m.ExpectRollback()
 		})
 		assert.NoError(t, err)
 		assert.Equal(t, int32(400), reply.Status)
+		assert.Equal(t, "Überschneidung mit einer anderen Lücke", reply.Message)
+	})
+	t.Run("reaches into an active period: 400", func(t *testing.T) {
+		reply, err := run(t, ok, func(m sqlmock.Sqlmock) {
+			deleteGap(m, 1)
+			m.ExpectQuery(`SELECT activesince, inactivesince`).WillReturnRows(sqlmock.NewRows([]string{"activesince", "inactivesince"}).
+				AddRow(time.Date(2026, 10, 8, 0, 0, 0, 0, time.UTC), time.Date(2999, 12, 31, 0, 0, 0, 0, time.UTC)))
+			m.ExpectRollback()
+		})
+		assert.NoError(t, err)
+		assert.Equal(t, int32(400), reply.Status)
+		assert.Equal(t, "Die Lücke reicht in einen aktiven Zeitraum", reply.Message)
 	})
 	t.Run("database error: 500", func(t *testing.T) {
 		reply, err := run(t, ok, func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
+			m.ExpectExec(`pg_advisory_xact_lock`).WillReturnResult(sqlmock.NewResult(0, 0))
 			m.ExpectExec(`DELETE FROM base.meteringpoint_gap`).WillReturnError(errors.New("connection lost"))
 			m.ExpectRollback()
 		})
