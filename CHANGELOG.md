@@ -8,6 +8,8 @@ this changelog highlights the changes relevant for overview and operations.
 
 ## [Unreleased]
 
+## [1.29.0] – 2026-12-13
+
 ### Fixed
 - **Findings of the review of platform#310/#311** (supply gaps):
   - 2: moving a metering point to another member takes its gaps along (same transaction); before, the new member's report
