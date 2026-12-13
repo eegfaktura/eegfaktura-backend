@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -141,6 +142,58 @@ func (r *AdminService) UpdateValue(ctx context.Context, request *protobuf.Update
 			return &protobuf.UpdateEegReply{Status: 500, Message: "Can not update EEG due to a database issue!"}, err
 		}
 		return &protobuf.UpdateEegReply{Status: 201, Message: "EEG updated successfully"}, nil
+	case protobuf.UpdateEegRequest_SUPPLYGAP:
+		return updateSupplyGap(ctx, db, request)
 	}
 	return &protobuf.UpdateEegReply{Status: 501, Message: "Cound not handle the update request"}, nil
+}
+
+// updateSupplyGap corrects or deletes a stored supply gap (platform#311). value["gapFrom"] names the gap (its start);
+// with value["from"] and value["to"] (YYYY-MM-DD) the gap becomes [from, to], without both it is deleted. 400: invalid
+// date, from after to, only one of from/to, overlap with another gap; 404: no such gap.
+func updateSupplyGap(ctx context.Context, db database.Database, request *protobuf.UpdateEegRequest) (*protobuf.UpdateEegReply, error) {
+	gapFromValue := request.Value["gapFrom"]
+	if request.Tenant == "" || request.ParticipantId == nil || *request.ParticipantId == "" ||
+		request.MeteringPoint == nil || *request.MeteringPoint == "" || gapFromValue == "" {
+		return &protobuf.UpdateEegReply{Status: 501, Message: "Can not update SUPPLYGAP due to Tenant, MeteringPoint Id, Participant Id or gapFrom is missing!"}, nil
+	}
+	invalid := func(msg string) (*protobuf.UpdateEegReply, error) {
+		return &protobuf.UpdateEegReply{Status: 400, Message: "Can not update SUPPLYGAP due to " + msg}, nil
+	}
+	// strictly YYYY-MM-DD: civil.ParseDate also takes other forms and rolls 2026-11-31 over to 2026-12-01
+	parseDay := func(v string) (civil.Date, error) { return civil.ParseDateLayout("2006-01-02", v) }
+	gapFrom, err := parseDay(gapFromValue)
+	if err != nil {
+		return invalid("an invalid gapFrom date!")
+	}
+	fromValue, toValue := request.Value["from"], request.Value["to"]
+	hasFrom, hasTo := fromValue != "", toValue != "" // an empty value counts as absent, like gapFrom
+	var from, to *civil.Date
+	switch {
+	case hasFrom != hasTo:
+		return invalid("only one of from and to!")
+	case hasFrom:
+		f, errFrom := parseDay(fromValue)
+		t, errTo := parseDay(toValue)
+		if errFrom != nil || errTo != nil {
+			return invalid("an invalid from or to date!")
+		}
+		if f.After(t) {
+			return invalid("from is after to!")
+		}
+		from, to = &f, &t
+	}
+	err = db.ChangeMeteringPointGap(ctx, request.Tenant, *request.ParticipantId, *request.MeteringPoint, gapFrom, from, to)
+	switch {
+	case errors.Is(err, database.ErrGapNotFound):
+		return &protobuf.UpdateEegReply{Status: 404, Message: "Can not update SUPPLYGAP, the gap was not found!"}, nil
+	case errors.Is(err, database.ErrGapOverlap):
+		return invalid("an overlap with another gap!")
+	case errors.Is(err, database.ErrGapInvalid):
+		return invalid("an incomplete or reversed range!")
+	case err != nil:
+		logrus.WithContext(ctx).Error(err)
+		return &protobuf.UpdateEegReply{Status: 500, Message: "Can not update SUPPLYGAP due to a database issue!"}, err
+	}
+	return &protobuf.UpdateEegReply{Status: 201, Message: "SUPPLYGAP updated successfully"}, nil
 }

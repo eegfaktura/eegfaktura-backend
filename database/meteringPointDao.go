@@ -40,6 +40,8 @@ type MeteringPointRepository interface {
 	FindAllMeteringByTenant(ctx context.Context, tenant, participantId string, meterIds []string) ([]*model.MeteringPoint, error)
 	RegisterMeteringPoint(ctx context.Context, tenant, username, participantId string, point *model.MeteringPoint) error
 	RemoveMeteringPoint(ctx context.Context, tenant, participantId, meterId string) error
+	// ChangeMeteringPointGap changes (newFrom and newTo) or deletes (both nil) the supply gap that starts at gapFrom (platform#311).
+	ChangeMeteringPointGap(ctx context.Context, tenant, participantId, meter string, gapFrom civil.Date, newFrom, newTo *civil.Date) error
 	MeteringPointRevoke(ctx context.Context, tenant, meterId string, consentEnd civil.Date) error
 	MeteringPointRevokeActive(ctx context.Context, tenant, meterId string, inactiveSince civil.Date) (bool, error)
 	MeteringPointRevokeByConsentId(ctx context.Context, receiver string, consentId *string, meterId string, consentEnd civil.Date) ([]RevokedTenant, error)

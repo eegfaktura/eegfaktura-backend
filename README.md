@@ -222,6 +222,7 @@ of the rollouts:
 | eegfaktura-admin-backend (registration) | table `base.meteringpoint` | `tenant`, `metering_point_id`, `direction`, `status`, `consent_id`, `process_state`, `activesince`, `inactivesince`, `participant_id` | `dao/MetersTable.scala` |
 | eegfaktura-admin-backend (registration) | table `base.participant` | `id`, `tenant`, `firstname`, `lastname`, `businessRole`, `status` | `dao/ParticipantsTable.scala` |
 | eegfaktura-admin-backend (registration) | table `base.gridoperators` | `id`, `name` | `dao/OperatorTable.scala` |
+| eegfaktura-admin-backend (registration) | table `base.meteringpoint_gap` (platform#311) | `tenant`, `metering_point_id`, `participant_id`, `gap_from`, `gap_to` | `dao/GapsTable.scala` |
 
 Only the view for billing is a deliberate interface: billing tests it (`LegacyMasterdataViewContractTests`) against
 a copy of this repository's migrations, which has to be updated there with every migration that touches the view.
