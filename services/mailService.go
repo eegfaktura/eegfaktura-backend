@@ -34,7 +34,7 @@ var connectTimeout = 5 * time.Second
 // ErrMailUnconfirmed: the request reached the mail server, but it did not answer within the
 // timeout. The mail was probably sent anyway, so the community must not simply send it again
 // (duplicates). The error wraps the original gRPC error. web shows it after "Mailversand nicht bestätigt:".
-var ErrMailUnconfirmed = errors.New("Zeitüberschreitung – die Mail wurde vermutlich trotzdem verschickt. Vor einem erneuten Versand bitte beim Empfänger nachfragen.")
+var ErrMailUnconfirmed = errors.New("Der Mailserver hat den Versand nicht rechtzeitig bestätigt. Die Mail ist sehr wahrscheinlich angekommen – es ist nichts zu tun. Nur wenn der Empfänger sie nicht erhalten hat: erneut senden.")
 
 // ErrMailPartlyDelivered: the mail server delivered the mail but refused some recipients.
 var ErrMailPartlyDelivered = errors.New("mail delivered, some recipients rejected")

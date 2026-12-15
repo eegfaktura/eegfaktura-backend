@@ -210,7 +210,7 @@ func TestInactiveMail(t *testing.T) {
 		// a real failure keeps its text
 		n := lastNotification("TI000116")
 		assert.Contains(t, n, `"message":"smtp down"`)
-		assert.NotContains(t, n, "Zeitüberschreitung")
+		assert.NotContains(t, n, "nicht rechtzeitig bestätigt")
 	})
 
 	t.Run("mail server answers too late: the notification says the mail was most likely delivered", func(t *testing.T) {
@@ -221,7 +221,7 @@ func TestInactiveMail(t *testing.T) {
 		handle(responseMsg(model.EBMS_AUFHEBUNG_CCMI, model.CM_REV_IMP, "ti000116", mLate, "C-LATE", "1099"))
 		assert.Len(t, *mails, 1)
 		n := lastNotification("TI000116")
-		assert.Contains(t, n, `"message":"Zeitüberschreitung – die Mail wurde vermutlich trotzdem verschickt. Vor einem erneuten Versand bitte beim Empfänger nachfragen."`)
+		assert.Contains(t, n, `"message":"Der Mailserver hat den Versand nicht rechtzeitig bestätigt. Die Mail ist sehr wahrscheinlich angekommen – es ist nichts zu tun. Nur wenn der Empfänger sie nicht erhalten hat: erneut senden."`)
 		assert.Contains(t, n, `"message_code":"W_MAIL_UNCONFIRMED"`)
 		assert.Contains(t, n, `"metering_point":"`+mLate+`"`)
 		assert.NotContains(t, n, "DeadlineExceeded")
