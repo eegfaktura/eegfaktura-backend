@@ -28,6 +28,9 @@ func TestMailTemplates_TestMailUnconfirmed(t *testing.T) {
 	c.sendErr = fmt.Errorf("%w (%w)", services.ErrMailUnconfirmed, timeout)
 	assert.Equal(t, "Der Mailserver hat den Versand nicht rechtzeitig bestätigt. Die Mail ist sehr wahrscheinlich angekommen – es ist nichts zu tun. Nur wenn der Empfänger sie nicht erhalten hat: erneut senden.", send(http.StatusGatewayTimeout)["message"])
 
+	c.sendErr = fmt.Errorf("%w (%w)", services.ErrMailUnknown, timeout)
+	assert.Equal(t, "Der Mailserver hat nicht rechtzeitig geantwortet. Ob die Mail verschickt wurde, ist unklar – bitte beim Empfänger nachfragen und sie nur erneut senden, wenn sie nicht angekommen ist.", send(http.StatusGatewayTimeout)["message"])
+
 	c.sendErr = errors.New("mailbox unavailable")
 	assert.Equal(t, "Die Testmail konnte nicht verschickt werden.", send(http.StatusBadGateway)["message"])
 }
