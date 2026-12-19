@@ -23,9 +23,10 @@ import (
 
 // MailSendTimeout is the gRPC timeout for every mail send. The mail server (xp-connector) answers
 // only after it has handed the mail on; that took more than the former 5 s at times (30.10.2026).
-// It must be longer than the xp-connector's own SMTP timeouts (connect 10 s, then 20 s per reply), so
-// the backend gets its verdict: on 16.12.2026 its "not sent" (504) came after ~40 s, when the former
-// 30 s had already reported the mail as probably sent.
+// It covers a send in which one SMTP step of the xp-connector hits its read timeout (connect 10 s, 20 s
+// per reply), so the backend gets its verdict: on 16.12.2026 its "not sent" (504) came after ~40 s, when
+// the former 30 s had already reported the mail as probably sent. The xp-connector has no limit for the
+// whole send; a relay slow on every step can still take longer, which is reported as ErrMailUnknown.
 const MailSendTimeout = 60 * time.Second
 
 // mailTimeout is a variable so tests can shorten it.
@@ -34,9 +35,9 @@ var mailTimeout = MailSendTimeout
 // connectTimeout is how long a send waits for the connection to the mail server (variable for tests).
 var connectTimeout = 5 * time.Second
 
-// ErrMailUnconfirmed: the request reached the mail server, but it did not answer within the
-// timeout. The mail was probably sent anyway, so the community must not simply send it again
-// (duplicates). The error wraps the original gRPC error. web shows it after "Mailversand nicht bestätigt:".
+// ErrMailUnconfirmed: the mail server answered 202 "unconfirmed" (its SMTP read timeout hit after the
+// complete message): the relay most likely accepted the mail, so the community must not simply send it
+// again (duplicates). The error wraps the server's message. web shows it after "Mailversand nicht bestätigt:".
 var ErrMailUnconfirmed = errors.New("Der Mailserver hat den Versand nicht rechtzeitig bestätigt. Die Mail ist sehr wahrscheinlich angekommen – es ist nichts zu tun. Nur wenn der Empfänger sie nicht erhalten hat: erneut senden.")
 
 // ErrMailUnknown: the backend stopped waiting before the mail server answered. Whether the mail went

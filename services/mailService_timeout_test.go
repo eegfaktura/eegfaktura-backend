@@ -18,8 +18,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// every mail send waits 60 s for the mail server, longer than the xp-connector's own SMTP timeouts
-// (before: 30 s; 5 s, 30 s only above 256 KB)
+// every mail send waits 60 s for the mail server, enough for one SMTP step of the xp-connector to hit
+// its read timeout (before: 30 s; 5 s, 30 s only above 256 KB)
 func TestMailSendTimeout(t *testing.T) {
 	assert.Equal(t, 60*time.Second, MailSendTimeout)
 	assert.Equal(t, MailSendTimeout, mailTimeout)

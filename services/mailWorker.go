@@ -41,7 +41,7 @@ type MailAttempt struct {
 	Tenant     string
 	Identifier string // what the notification names, e.g. the metering point
 	// DedupeKey: an attempt is skipped when an earlier attempt of the same job with this key was
-	// sent or not confirmed (probably sent). Empty: never skipped.
+	// sent or has no known result (unconfirmed or unknown). Empty: never skipped.
 	DedupeKey string
 	Send      func() error
 }
