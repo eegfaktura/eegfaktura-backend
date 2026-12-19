@@ -106,7 +106,7 @@ func TestAccessLine_ThroughRouter(t *testing.T) {
 	rest := ls[0]
 	assert.Equal(t, "GET", rest["http.request.method"])
 	assert.Equal(t, "/eeg/tariff/{id}", rest["http.route"])
-	assert.Equal(t, map[string]any{"id": "4711"}, rest["http.route.params"])
+	assert.Equal(t, map[string]any{"id": "4711"}, rest["http.route_params"])
 	assert.Equal(t, "TE100100", rest["tenant.id"])
 	assert.Equal(t, "at.ourproject.vfeeg.web", rest["client.id"])
 	assert.Equal(t, "eegfaktura-backend", rest["service.name"])
@@ -121,13 +121,14 @@ func TestAccessLine_ThroughRouter(t *testing.T) {
 	assert.EqualValues(t, 403, refused["http.response.status_code"])
 	assert.Equal(t, "refused", refused["event.outcome"])
 	assert.NotContains(t, refused, "tenant.id")
-	assert.Equal(t, map[string]any{"id": "4711"}, refused["http.route.params"])
+	assert.Equal(t, map[string]any{"id": "4711"}, refused["http.route_params"])
 
 	// no user tracking: no name, e-mail, token, user agent or query value
 	// (generated values are left out: a random request id can contain "4711";
-	// the route id is only in http.route.params, asserted above)
+	// the route id is only in http.route_params, asserted above)
+	delete(rest, "http.route_params")
+	delete(refused, "http.route_params")
 	for _, l := range ls {
-		delete(l, "http.route.params")
 		delete(l, "request.id")
 		delete(l, "event.duration")
 		delete(l, "@timestamp")

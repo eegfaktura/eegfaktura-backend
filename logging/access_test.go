@@ -23,7 +23,7 @@ import (
 var accessFields = []string{
 	"@timestamp", "log.level", "message", "service.name", "service.version",
 	"event.action", "event.outcome", "event.duration",
-	"http.request.method", "http.route", "http.route.params", "http.response.status_code",
+	"http.request.method", "http.route", "http.route_params", "http.response.status_code",
 	"request.id", "trace.id", "span.id", "tenant.id", "client.id", "graphql.operation.name",
 }
 
@@ -65,7 +65,7 @@ func TestAccessLog_Fields(t *testing.T) {
 	assert.Equal(t, "info", l["log.level"])
 	assert.Equal(t, "GET", l["http.request.method"])
 	assert.Equal(t, "/participant/{id}", l["http.route"])
-	assert.Equal(t, map[string]any{"id": "5c0a2d6e-1111-2222-3333-444455556666"}, l["http.route.params"])
+	assert.Equal(t, map[string]any{"id": "5c0a2d6e-1111-2222-3333-444455556666"}, l["http.route_params"])
 	assert.EqualValues(t, 201, l["http.response.status_code"])
 	assert.Contains(t, l, "event.duration")
 	assert.Equal(t, "abc-123", l["request.id"])
@@ -179,7 +179,7 @@ func TestAccessLog_ProbesAreSkipped(t *testing.T) {
 // Never log (concept point 3/6): no token, user agent, IP, raw path ids or
 // query values in the access line, and no field outside accessFields. A path
 // value that is an id (here a metering point number) is logged in
-// http.route.params (decision 2026-11-02: metering point numbers are ids).
+// http.route_params (decision 2026-11-02: metering point numbers are ids).
 func TestAccessLog_NeverLogsRequestData(t *testing.T) {
 	buf := setup(t, Config{Level: slog.LevelInfo, JSON: true})
 	r := router(func(w http.ResponseWriter, r *http.Request) {
@@ -201,7 +201,7 @@ func TestAccessLog_NeverLogsRequestData(t *testing.T) {
 		assert.NotContains(t, out, s)
 	}
 	l := lines(t, buf)[0]
-	assert.Equal(t, map[string]any{"id": "AT0030000000000000000000000012345"}, l["http.route.params"])
+	assert.Equal(t, map[string]any{"id": "AT0030000000000000000000000012345"}, l["http.route_params"])
 	var extra []string
 	for k := range l {
 		if !slices.Contains(accessFields, k) {
@@ -215,13 +215,19 @@ func TestAccessLog_NeverLogsRequestData(t *testing.T) {
 // Only id-shaped path values are logged: an e-mail address or a long text in an
 // id's place is left out, the route template stays.
 func TestAccessLog_RouteParamsOnlyIdShaped(t *testing.T) {
-	for _, value := range []string{"max.mustermann@example.org", strings.Repeat("a", 65), "a%20b"} {
-		buf := setup(t, Config{Level: slog.LevelInfo, JSON: true})
-		serve(router(func(w http.ResponseWriter, r *http.Request) {}), httptest.NewRequest("GET", "/participant/"+value, nil))
-		l := lines(t, buf)[0]
-		assert.Equal(t, "/participant/{id}", l["http.route"], value)
-		assert.NotContains(t, l, "http.route.params", value)
-		assert.NotContains(t, buf.String(), value)
+	for _, c := range []struct{ path, value string }{
+		{"max.mustermann@example.org", "max.mustermann@example.org"},
+		{strings.Repeat("a", 65), strings.Repeat("a", 65)},
+		{"a%20b", "a b"}, // mux matches the decoded path
+	} {
+		t.Run(c.value, func(t *testing.T) {
+			buf := setup(t, Config{Level: slog.LevelInfo, JSON: true})
+			serve(router(func(w http.ResponseWriter, r *http.Request) {}), httptest.NewRequest("GET", "/participant/"+c.path, nil))
+			l := lines(t, buf)[0]
+			assert.Equal(t, "/participant/{id}", l["http.route"])
+			assert.NotContains(t, l, "http.route_params")
+			assert.NotContains(t, buf.String(), c.value)
+		})
 	}
 }
 
@@ -233,7 +239,7 @@ func TestAccessLog_RouteParamsAll(t *testing.T) {
 	r.Use(MuxRoute)
 	serve(AccessLog(r), httptest.NewRequest("PUT", "/meteringpoint/ef95bfb7-e531-11f1-96ae-2a051edf4074/update/AT0020000000000000000000020273028", nil))
 	assert.Equal(t, map[string]any{"pid": "ef95bfb7-e531-11f1-96ae-2a051edf4074", "mid": "AT0020000000000000000000020273028"},
-		lines(t, buf)[0]["http.route.params"])
+		lines(t, buf)[0]["http.route_params"])
 }
 
 // A handler panic: one error line with error.* (no remote address), an access

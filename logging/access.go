@@ -22,7 +22,7 @@ import (
 // The access line (concept point 6): one line per HTTP request, written when
 // the request is done, so it comes after the token check in the handler
 // wrappers (api/middleware). It holds the route template and the values of its
-// path variables (ids: participant, metering point, tariff, template key; a
+// path variables (ids, e.g. participant, metering point, tariff; a
 // metering point number counts as an id, decision 2026-11-02), never the raw
 // path or query, and the tenant the backend used — no user id, e-mail, name,
 // user agent or IP (no user tracking, 2026-10-29).
@@ -226,7 +226,7 @@ func MuxRoute(next http.Handler) http.Handler {
 	})
 }
 
-// routeParamsAttr is the object http.route.params, e.g. {"pid": "…", "mid": "AT…"}, keys in a fixed order.
+// routeParamsAttr is the object http.route_params, e.g. {"pid": "…", "mid": "AT…"}, keys in a fixed order.
 func routeParamsAttr(params map[string]string) slog.Attr {
 	names := make([]string, 0, len(params))
 	for name := range params {
@@ -237,7 +237,7 @@ func routeParamsAttr(params map[string]string) slog.Attr {
 	for _, name := range names {
 		attrs = append(attrs, slog.String(name, params[name]))
 	}
-	return slog.Group("http.route.params", attrs...)
+	return slog.Group("http.route_params", attrs...)
 }
 
 // newRequestID is a random (version 4) UUID as 32 hex characters.
