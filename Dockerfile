@@ -1,4 +1,4 @@
-FROM golang:1.26.10 AS builder
+FROM golang:1.26.11 AS builder
 
 RUN apt update && apt install -y protobuf-compiler
 WORKDIR /usr/src/app
