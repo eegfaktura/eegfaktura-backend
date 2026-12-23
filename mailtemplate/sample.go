@@ -22,7 +22,7 @@ func SampleData(def *Definition, eeg *model.Eeg) *Data {
 		GridOperator:   gridOperator,
 		Direction:      "Bezug",
 		EndDate:        time.Now().Format("02.01.2006"),
-		Reason:         "Dein Netzbetreiber hat die Datenfreigabe für diesen Zählpunkt beendet, zum Beispiel wegen eines Zählertauschs oder Umzugs.",
+		Reason:         def.SampleReason,
 		Eeg:            eeg,
 	}
 }

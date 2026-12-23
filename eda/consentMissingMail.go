@@ -2,6 +2,7 @@ package eda
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"at.ourproject/vfeeg-backend/database"
@@ -40,13 +41,24 @@ type consentMissing struct {
 }
 
 // consentMissingOf returns the mail of a status change, nil when it sends none. It runs before the change is
-// written and leaves out a metering point that takes part (172/173 keep an ACTIVE one ACTIVE: the rejected request
-// was an additional one) and one whose entry already holds this rejection (a repeated message sends no second mail).
-func consentMissingOf(ctx context.Context, db database.Database, tenant string, ch statusChange) *consentMissing {
-	if ch.status != model.INVALID || ch.statusCode == nil || consentMissingReasonFor(*ch.statusCode) == "" || len(ch.meters) == 0 {
+// written. Only metering points whose own entry in responseData carries the code get the mail: the approval
+// (ZUSTIMMUNG) writes one status for all its points, a point approved with 175 must not hear it was refused. Left
+// out are also a point that takes part (172/173 keep an ACTIVE one ACTIVE: the rejected request was an additional
+// one) and one whose entry already holds this rejection (a repeated message sends no second mail).
+func consentMissingOf(ctx context.Context, db database.Database, tenant string, ch statusChange, responseData []model.ResponseData) *consentMissing {
+	if ch.status != model.INVALID || ch.statusCode == nil || consentMissingReasonFor(*ch.statusCode) == "" {
 		return nil
 	}
-	meters, err := db.MeteringPointsNewlyRejected(ctx, tenant, ch.meters, *ch.statusCode)
+	var own []string
+	for _, rd := range responseData {
+		if slices.Contains(ch.meters, rd.MeteringPoint) && slices.Contains(rd.ResponseCode, *ch.statusCode) {
+			own = append(own, rd.MeteringPoint)
+		}
+	}
+	if len(own) == 0 {
+		return nil
+	}
+	meters, err := db.MeteringPointsNewlyRejected(ctx, tenant, own, *ch.statusCode)
 	if err != nil {
 		// no mail rather than a second one
 		logrus.WithField("tenant", tenant).WithError(err).Error("consent-missing mail: can not read the metering points")

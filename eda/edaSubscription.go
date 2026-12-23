@@ -335,7 +335,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 	var consentMails []*consentMissing
 	for _, ch := range changes {
 		if len(ch.meters) > 0 && len(ch.status) > 0 {
-			mail := consentMissingOf(ctx, db, eeg.Id, ch)
+			mail := consentMissingOf(ctx, db, eeg.Id, ch, msg.Payload.ResponseData)
 			var err error
 			switch ch.status {
 			case model.RESTORE:

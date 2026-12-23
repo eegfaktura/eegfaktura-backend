@@ -175,7 +175,7 @@ var catalog = []Definition{
 	{
 		Key:         KeyConsentMissing,
 		Name:        "Freigabe fehlt",
-		Description: "Wird verschickt, wenn der Netzbetreiber die Anmeldung eines Zählpunkts ablehnt, weil das Mitglied die Datenfreigabe nicht rechtzeitig bestätigt oder abgelehnt hat.",
+		Description: "Wird verschickt, wenn der Netzbetreiber die Anmeldung eines Zählpunkts ablehnt, weil das Mitglied die Datenfreigabe abgelehnt oder nicht rechtzeitig bestätigt hat.",
 		Placeholders: []Placeholder{phFirstName, phLastName, phNumber, phMeter, phMeters, phReason,
 			phEegName, phEegEmail, phEegPhone, phEegWebsite, phContactBlock},
 		Limits:         memberMailLimits,

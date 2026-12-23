@@ -97,6 +97,18 @@ func TestConsentMissingMail(t *testing.T) {
 		assert.Contains(t, (*mails)[0].body, consentMissingReasonRefused)
 	})
 
+	t.Run("approval with one approved and one expired metering point: only the expired one gets the mail", func(t *testing.T) {
+		// the approval writes one status for all its points (the status of the approved one is not checked here)
+		const approved, expired = "AT0030000000000000000000000319008", "AT0030000000000000000000000319009"
+		meter(approved, withMail, "INIT", "PENDING")
+		meter(expired, withMail, "INIT", "PENDING")
+		mails := captureConsentMissingMails(t)
+		handle(model.EBMS_ONLINE_REG_APPROVAL, approved+":175", expired+":173")
+		require.Len(t, *mails, 1)
+		assert.Contains(t, (*mails)[0].body, expired)
+		assert.NotContains(t, (*mails)[0].body, approved)
+	})
+
 	t.Run("abort with 173: one mail", func(t *testing.T) {
 		const m = "AT0030000000000000000000000319003"
 		meter(m, withMail, "INIT", "PENDING")

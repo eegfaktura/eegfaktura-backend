@@ -89,7 +89,7 @@ func TestDefaultMatchesLegacyTemplates(t *testing.T) {
 		Eeg                   *model.Eeg
 		Participant           *model.EegParticipant
 		MeteringPoint, Reason string
-	}{eeg, p, meter, "Die Datenfreigabe wurde nicht rechtzeitig bestätigt."}
+	}{eeg, p, meter, inactive.Reason}
 
 	data := &Data{FirstName: "Maria", LastName: "Muster", MeteringPoints: []string{meter},
 		Direction: "Bezug", EndDate: "31.12.2026", Reason: inactive.Reason, Eeg: eeg}
@@ -106,11 +106,7 @@ func TestDefaultMatchesLegacyTemplates(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.key, func(t *testing.T) {
 			def := Lookup(tc.key)
-			data := *data
-			if tc.key == KeyConsentMissing {
-				data.Reason = consentMissing.Reason
-			}
-			r, err := Render(def, def.DefaultSubject, def.DefaultBody, "", &data, nil, ImagesInline)
+			r, err := Render(def, def.DefaultSubject, def.DefaultBody, "", data, nil, ImagesInline)
 			require.NoError(t, err)
 
 			// the parser sends the legacy default with the same fixed footer (AppendFixedFooter)
@@ -267,8 +263,9 @@ func TestCatalog(t *testing.T) {
 		} else {
 			assert.Equal(t, 2, def.DefaultVersion, "2: fixed footer instead of \"versandt durch\" and logo in the text")
 		}
-		// the preview shows a reason exactly when the mail has the placeholder
+		// the preview shows the mail's own reason, and one exactly when the mail has the placeholder
 		assert.Equal(t, def.Placeholder("reason") != nil, def.SampleReason != "", def.Key)
+		assert.Equal(t, def.SampleReason, SampleData(&def, nil).Reason, def.Key)
 		assert.NotNil(t, LookupByLegacyConfig(def.LegacyConfig))
 		_, err := public.Templates.ReadFile("templates/" + def.LegacyConfig)
 		assert.NoError(t, err, def.LegacyConfig)
