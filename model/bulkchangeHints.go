@@ -7,7 +7,7 @@ import (
 	"gopkg.in/guregu/null.v4"
 )
 
-// Uniqueness of the mandate reference (Fachliche Logik 6, F2/H4) and the hints H1–H10, L1–L3 (Fachliche Logik 8).
+// Uniqueness of the mandate reference (Fachliche Logik 6, F2/H4) and the hints H1–H11, L1–L3 (Fachliche Logik 8).
 
 // effectiveRef is the reference billing takes: the stored one, the member number only for NULL.
 func effectiveRef(ref, number null.String) string {
@@ -107,6 +107,8 @@ func (e *bulkEvaluator) hints(r *BulkRow) []string {
 		add(f == BulkMandateReference && debit && bulkNormRef(effectiveRef(m.MandateRef, m.Number)) != bulkNormRef(ref), "H6")
 		// a blank in the reference the run writes or makes effective: allowed, but not every bank takes it
 		add(strings.Contains(ref, " ") && (f == BulkMandateReference || f == BulkDebitType && debit), "H10")
+		// padding asked for, but the member number has other characters than digits: taken as stored
+		add(e.rule.Action == BulkCopy && e.rule.PadLength > 0 && !bulkDigitsOnly(m.Number.String), "H11")
 	case BulkParticipantTariff:
 		if t := e.s.Tariffs[e.rule.Value]; e.rule.Action == BulkSet && t != nil {
 			add(t.JoiningFee > 0, "H7")
