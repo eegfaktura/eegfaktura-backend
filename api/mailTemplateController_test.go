@@ -188,8 +188,9 @@ func TestMailTemplates_HappyPath(t *testing.T) {
 	w := c.json("admin", mtTenant, "GET", "/eeg/mailtemplates", nil)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	list := decode[[]map[string]interface{}](t, w)
-	require.Len(t, list, 3)
+	require.Len(t, list, 4)
 	assert.Equal(t, "consent-request", list[0]["key"])
+	assert.Equal(t, "consent-missing", list[3]["key"]) // platform#319
 	assert.Equal(t, false, list[0]["customized"])
 	assert.Nil(t, list[0]["updatedAt"])
 	for _, entry := range list {
