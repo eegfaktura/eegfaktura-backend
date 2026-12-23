@@ -104,7 +104,8 @@ func (e *bulkEvaluator) newValue(m *BulkMember) (null.String, string) {
 		if bulkIsEmpty(m.Number) {
 			return null.String{}, "F5"
 		}
-		// the member number as stored, like COALESCE(mandate_reference, "participantNumber") in billing_masterdata
+		// the member number as stored (padded if padLength asks for it), like COALESCE(mandate_reference,
+		// "participantNumber") in billing_masterdata
 		v := r.Prefix + bulkPadNumber(m.Number.String, r.PadLength) + r.Suffix
 		if !ValidMandateReference(v) {
 			return null.StringFrom(v), "F1"

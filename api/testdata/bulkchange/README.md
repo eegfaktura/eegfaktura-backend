@@ -32,7 +32,7 @@ Notes for the reader of the contract:
 
 - The tenant goes in the header `tenant`, never in the body. Only the realm role `superuser` passes.
 - Codes, not texts, are the contract for hits: classes `CHANGED`, `UNCHANGED_CONDITION`, `UNCHANGED_TARGET`,
-  `UNCHANGED_NOT_IN_FILE` (`FROM_FILE` only), `ERROR`; errors `F1`–`F8` (F7/F8 `FROM_FILE` only); hints `H1`–`H10`; run hints `L1`–`L3`; skip reasons `CHANGED_SINCE_PREVIEW` and
+  `UNCHANGED_NOT_IN_FILE` (`FROM_FILE` only), `ERROR`; errors `F1`–`F8` (F7/F8 `FROM_FILE` only); hints `H1`–`H11` (H11 only with `padLength`); run hints `L1`–`L3`; skip reasons `CHANGED_SINCE_PREVIEW` and
   `F1`–`F8`. `oldText`/`newText` are plain German texts of the values (e.g. „Kein SEPA“, tariff name).
 - `oldValue`/`newValue` are the stored values (`null` = NULL). admin sends them back unchanged as
   `expectedOld`/`expectedNew`.

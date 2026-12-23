@@ -109,6 +109,10 @@ func TestPlanBulk_copyPadded(t *testing.T) {
 	assert.Equal(t, "EEG MIT 7", *bulkRowOf(t, p, "p- 7").NewValue, "blank before the number: not padded")
 	assert.Contains(t, bulkRowOf(t, p, "p- 7").Hints, "H11")
 
+	p = bulkPlan(t, rule, bulkSnap(bulkMember("1"), bulkMember("01")))
+	assert.Equal(t, "F2", bulkRowOf(t, p, "p-1").Error, "1 and 01 both become 0001")
+	assert.Equal(t, "F2", bulkRowOf(t, p, "p-01").Error)
+
 	long := copyRef
 	long.Prefix, long.PadLength = strings.Repeat("L", 26), 10 // 26 + 10 = 36 characters
 	assert.Equal(t, "F1", bulkRowOf(t, bulkPlan(t, long, bulkSnap(bulkMember("1"))), "p-1").Error)
