@@ -94,6 +94,30 @@ func TestPlanBulk_copyWithPrefixSuffix(t *testing.T) {
 	assert.Equal(t, "M-135", *r.OldValue)
 }
 
+// Copy padded to 4 digits (platform#318): 1 → MIT0001; a longer number and one with other characters than digits
+// stay as stored, the latter with H11.
+func TestPlanBulk_copyPadded(t *testing.T) {
+	rule := copyRef
+	rule.Prefix, rule.PadLength = "EEG MIT", 4
+	p := bulkPlan(t, rule, bulkSnap(bulkMember("1"), bulkMember("0011"), bulkMember("12345"), bulkMember("A7"), bulkMember(" 7")))
+	assert.Equal(t, "EEG MIT0001", *bulkRowOf(t, p, "p-1").NewValue)
+	assert.Equal(t, "EEG MIT0011", *bulkRowOf(t, p, "p-0011").NewValue)
+	assert.Equal(t, "EEG MIT12345", *bulkRowOf(t, p, "p-12345").NewValue)
+	assert.Equal(t, "EEG MITA7", *bulkRowOf(t, p, "p-A7").NewValue)
+	assert.Contains(t, bulkRowOf(t, p, "p-A7").Hints, "H11")
+	assert.NotContains(t, bulkRowOf(t, p, "p-1").Hints, "H11")
+	assert.Equal(t, "EEG MIT 7", *bulkRowOf(t, p, "p- 7").NewValue, "blank before the number: not padded")
+	assert.Contains(t, bulkRowOf(t, p, "p- 7").Hints, "H11")
+
+	p = bulkPlan(t, rule, bulkSnap(bulkMember("1"), bulkMember("01")))
+	assert.Equal(t, "F2", bulkRowOf(t, p, "p-1").Error, "1 and 01 both become 0001")
+	assert.Equal(t, "F2", bulkRowOf(t, p, "p-01").Error)
+
+	long := copyRef
+	long.Prefix, long.PadLength = strings.Repeat("L", 26), 10 // 26 + 10 = 36 characters
+	assert.Equal(t, "F1", bulkRowOf(t, bulkPlan(t, long, bulkSnap(bulkMember("1"))), "p-1").Error)
+}
+
 func TestPlanBulk_F1_invalidReference(t *testing.T) {
 	long := copyRef
 	long.Prefix = strings.Repeat("L", 33) // 33 + "135" = 36 characters

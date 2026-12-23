@@ -43,6 +43,12 @@ const (
 	BulkEquals BulkCondition = "EQUALS"
 )
 
+// The number of digits COPY may pad a member number to (padLength; 0 = not padded).
+const (
+	BulkMinPadLength = 2
+	BulkMaxPadLength = 10
+)
+
 // BulkSourceParticipantNumber is the only source of COPY.
 const BulkSourceParticipantNumber = "PARTICIPANT_NUMBER"
 
@@ -55,6 +61,7 @@ type BulkRule struct {
 	Source         string        `json:"source,omitempty"`
 	Prefix         string        `json:"prefix,omitempty"`
 	Suffix         string        `json:"suffix,omitempty"`
+	PadLength      int           `json:"padLength,omitempty"` // COPY only: leading zeros up to this length (platform#318)
 	Condition      BulkCondition `json:"condition"`
 	ConditionValue string        `json:"conditionValue,omitempty"`
 	Direction      string        `json:"direction,omitempty"`
@@ -168,6 +175,9 @@ func (r *BulkRule) Validate() error {
 		if err := r.validateValues(); err != nil {
 			return err
 		}
+	}
+	if r.PadLength != 0 && (r.Action != BulkCopy || r.PadLength < BulkMinPadLength || r.PadLength > BulkMaxPadLength) {
+		return errBulkRule("padLength nur bei %s, %d bis %d Stellen", BulkCopy, BulkMinPadLength, BulkMaxPadLength)
 	}
 	if r.Action == BulkCopy && r.Source != BulkSourceParticipantNumber {
 		return errBulkRule("source muss %s sein", BulkSourceParticipantNumber)

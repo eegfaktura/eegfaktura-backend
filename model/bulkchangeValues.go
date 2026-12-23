@@ -104,8 +104,9 @@ func (e *bulkEvaluator) newValue(m *BulkMember) (null.String, string) {
 		if bulkIsEmpty(m.Number) {
 			return null.String{}, "F5"
 		}
-		// the member number as stored, like COALESCE(mandate_reference, "participantNumber") in billing_masterdata
-		v := r.Prefix + m.Number.String + r.Suffix
+		// the member number as stored (padded if padLength asks for it), like COALESCE(mandate_reference,
+		// "participantNumber") in billing_masterdata
+		v := r.Prefix + bulkPadNumber(m.Number.String, r.PadLength) + r.Suffix
 		if !ValidMandateReference(v) {
 			return null.StringFrom(v), "F1"
 		}
@@ -223,4 +224,22 @@ func (e *bulkEvaluator) text(v null.String) string {
 		return t.Name
 	}
 	return v.String
+}
+
+// bulkPadNumber puts leading zeros in front of a member number of ASCII digits only, up to length digits
+// (platform#318). Any other number, and one already as long, stays as stored (H11 marks the first).
+func bulkPadNumber(number string, length int) string {
+	if !bulkDigitsOnly(number) || len(number) >= length {
+		return number
+	}
+	return strings.Repeat("0", length-len(number)) + number
+}
+
+func bulkDigitsOnly(s string) bool {
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return s != ""
 }

@@ -174,6 +174,16 @@ func TestBulkChangeContract_previewAndApply(t *testing.T) {
 	assert.Equal(t, "support-user", by, "the user of the token")
 }
 
+// padLength on the wire (platform#318): member 1 without a reference gets "MIT0001".
+func TestBulkChangeContract_previewPadded(t *testing.T) {
+	bcSetup(t)
+	body := `{"rule": {"field": "MANDATE_REFERENCE", "action": "COPY", "source": "PARTICIPANT_NUMBER", "prefix": "MIT",
+		"padLength": 4, "condition": "EMPTY"}}`
+	w := bcServe(t, http.MethodPost, "/bulkchange/preview", "superuser", bcTenant, body)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), `"newValue":"MIT0001"`)
+}
+
 // Value from file (Teil 2): member 1 gets the file value, 2 has it already, 3 has two different values in the file
 // (F8), 4 has no member number (not in the file); "0009" matches no member.
 func TestBulkChangeContract_fromFile(t *testing.T) {
