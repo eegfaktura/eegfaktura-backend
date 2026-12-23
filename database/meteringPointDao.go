@@ -25,6 +25,10 @@ import (
 type MeteringPointRepository interface {
 	RestoreMeteringPointProcessState(ctx context.Context, tenant, meterId string) error
 	MeteringPointsSetStatus(ctx context.Context, tenant string, processState model.ProcessStatusType, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string) error
+	// MeteringPointsNewlyRejected returns those of the metering points whose current entry does not take part (status
+	// not ACTIVE) and does not hold a rejection (INVALID/REJECTED, also kept in last_process_state) with this code yet:
+	// the entries a rejection with this code reaches for the first time. Read before the rejection is written.
+	MeteringPointsNewlyRejected(ctx context.Context, tenant string, meterIds []string, statusCode int16) ([]string, error)
 	// ActivateMeteringPointsByGridOperator is MeteringPointsSetStatus with ACTIVE for the answer of the grid operator
 	// (ABSCHLUSS, code 156): on the first activation of an entry its date replaces a provisional activesince.
 	// withoutGap: activeSince is only a fallback (code 156), the reactivation leaves no supply gap (platform#310).
@@ -66,6 +70,10 @@ func (db *sqlDatabase) RestoreMeteringPointProcessState(ctx context.Context, ten
 
 func (db *sqlDatabase) MeteringPointsSetStatus(ctx context.Context, tenant string, processState model.ProcessStatusType, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string) error {
 	return meteringPointsSetStatus(ctx, db.db, tenant, processState, statusCode, meterId, activeSince, consentId, false, false)
+}
+
+func (db *sqlDatabase) MeteringPointsNewlyRejected(ctx context.Context, tenant string, meterIds []string, statusCode int16) ([]string, error) {
+	return meteringPointsNewlyRejected(ctx, db.db, tenant, meterIds, statusCode)
 }
 
 func (db *sqlDatabase) ActivateMeteringPointsByGridOperator(ctx context.Context, tenant string, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string, withoutGap bool) error {
@@ -697,6 +705,19 @@ func endedParticipation() exp.Expression {
 // code of model.REJECTED_KEEP_ACTIVE_CODES leaves it ACTIVE (decision 24.10.2026).
 func activeParticipation() exp.Expression {
 	return goqu.C("status").Eq(string(model.S_ACTIVE))
+}
+
+func meteringPointsNewlyRejected(ctx context.Context, db *sqlx.DB, tenant string, meterIds []string, statusCode int16) ([]string, error) {
+	ids := []string{}
+	err := db.SelectContext(ctx, &ids, `SELECT metering_point_id FROM base.meteringpoint
+		WHERE tenant = $1 AND metering_point_id = ANY($2) AND flag = $3 AND status <> $4
+		AND NOT (COALESCE("statusCode", 0) = $5
+			AND (process_state IN ('INVALID', 'REJECTED') OR COALESCE(last_process_state, '') IN ('INVALID', 'REJECTED')))`,
+		tenant, pq.Array(meterIds), int(model.F_ASSIGNED), string(model.S_ACTIVE), statusCode)
+	if err != nil {
+		return nil, model.ErrFindMeter(err)
+	}
+	return ids, nil
 }
 
 // meteringPointsSetStatus sets the process state (and status code, consent id, active since) of the assigned entries

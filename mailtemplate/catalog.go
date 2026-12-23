@@ -9,6 +9,7 @@ const (
 	KeyConsentRequest = "consent-request"
 	KeyZpActive       = "zp-active"
 	KeyZpInactive     = "zp-inactive"
+	KeyConsentMissing = "consent-missing"
 )
 
 // BuiltinLogoId is the image id of the "versandt durch eegfaktura" logo. It was
@@ -71,6 +72,8 @@ type Definition struct {
 	DefaultBody    string
 	// LegacyConfig is the template config (toml) of the embedded default (public/templates).
 	LegacyConfig string
+	// SampleReason is the reason sentence of the preview ("" for a mail without the placeholder).
+	SampleReason string
 }
 
 // Placeholder returns the placeholder with the given key, nil if the mail does not know it.
@@ -167,6 +170,24 @@ var catalog = []Definition{
 <p>Falls das nicht beabsichtigt war oder du Fragen hast, melde dich bitte bei deiner Energiegemeinschaft.</p>
 ` + defaultSignature,
 		LegacyConfig: "zp-inactive-mail-template.toml",
+		SampleReason: "Dein Netzbetreiber hat die Datenfreigabe für diesen Zählpunkt beendet, zum Beispiel wegen eines Zählertauschs oder Umzugs.",
+	},
+	{
+		Key:         KeyConsentMissing,
+		Name:        "Freigabe fehlt",
+		Description: "Wird verschickt, wenn der Netzbetreiber die Anmeldung eines Zählpunkts ablehnt, weil das Mitglied die Datenfreigabe nicht rechtzeitig bestätigt oder abgelehnt hat.",
+		Placeholders: []Placeholder{phFirstName, phLastName, phNumber, phMeter, phMeters, phReason,
+			phEegName, phEegEmail, phEegPhone, phEegWebsite, phContactBlock},
+		Limits:         memberMailLimits,
+		DefaultVersion: 1,
+		DefaultSubject: "Dein Zählpunkt nimmt noch nicht an der Energiegemeinschaft teil",
+		DefaultBody: `<p>Hallo <span data-ph="member.firstName">Vorname</span>,</p>
+<p>die Anmeldung deines Zählpunkts <strong><span data-ph="meteringPoint">Zählpunkt</span></strong> bei der Energiegemeinschaft <span data-ph="eeg.name">Name der EEG</span> konnte nicht abgeschlossen werden.</p>
+<p><span data-ph="reason">Grund</span></p>
+<p>Solange die Datenfreigabe fehlt, kann dein Zählpunkt nicht an der Energiegemeinschaft teilnehmen, und du kannst ihre Vorteile noch nicht nutzen. Möchtest du teilnehmen oder war das ein Versehen, melde dich bitte bei deiner Energiegemeinschaft – wir helfen dir gerne weiter.</p>
+` + defaultSignature,
+		LegacyConfig: "consent-missing-mail-template.toml",
+		SampleReason: "Die Datenfreigabe wurde nicht rechtzeitig bestätigt, deshalb ist die Anmeldung leider abgelaufen.",
 	},
 }
 

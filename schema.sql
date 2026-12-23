@@ -260,7 +260,7 @@ CREATE TABLE IF NOT EXISTS base.gridoperators
 CREATE TABLE IF NOT EXISTS base.mail_template
 (
     tenant                   TEXT        NOT NULL,
-    mail_key                 TEXT        NOT NULL, /* consent-request | zp-active | zp-inactive */
+    mail_key                 TEXT        NOT NULL, /* consent-request | zp-active | zp-inactive | consent-missing */
     subject                  TEXT        NOT NULL,
     body_html                TEXT        NOT NULL, /* sanitised HTML, placeholders as span/div data-ph */
     version                  INTEGER     NOT NULL DEFAULT 1,

@@ -50,7 +50,7 @@ func (h *MailTemplateHandler) render(w http.ResponseWriter, r *http.Request, ten
 		respondWithJSON(w, http.StatusNotFound, map[string]string{"message": "EEG nicht gefunden"})
 		return nil, nil, false
 	}
-	rendered, err := mailtemplate.Render(def, subject, body, attachment, mailtemplate.SampleData(eeg), files, mode)
+	rendered, err := mailtemplate.Render(def, subject, body, attachment, mailtemplate.SampleData(def, eeg), files, mode)
 	if errors.Is(err, mailtemplate.ErrMissingFile) {
 		respondValidation(w, &mailtemplate.ValidationError{Field: "attachmentFileId", Message: "Den PDF-Anhang gibt es nicht (mehr)."})
 		return nil, nil, false
