@@ -331,8 +331,11 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 	if changes == nil {
 		changes = []statusChange{{status: status, statusCode: statusCode, activeSince: activeSince, meters: meters, codes: codes}}
 	}
+	// the member gets a mail when the data release is missing (172/173, platform#319); decided before the write
+	var consentMails []*consentMissing
 	for _, ch := range changes {
 		if len(ch.meters) > 0 && len(ch.status) > 0 {
+			mail := consentMissingOf(ctx, db, eeg.Id, ch, msg.Payload.ResponseData)
 			var err error
 			switch ch.status {
 			case model.RESTORE:
@@ -350,12 +353,18 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 				}
 				if err != nil {
 					logrus.WithError(err).Errorf("can not change metering point status of meters: %+v", ch.meters)
+				} else if mail != nil {
+					consentMails = append(consentMails, mail)
 				}
 				if err = db.SaveNotification(eeg.Id, msg.MessageCode, ch.meters, convertCodes2Strings(ch.codes), msg.Protocol); err != nil {
 					logrus.WithError(err).Error("can not save notification")
 				}
 			}
 		}
+	}
+	if len(consentMails) > 0 {
+		// no other mail of this message: the rejections and the approval with 172/173 queue none
+		queueMails = func() { sendConsentMissingMails(ctx, db, eeg.Id, consentMails) }
 	}
 	_ = db.SaveHistory(eeg.Id, msg.MessageCode, msg.Payload.ConversationId, "ADMIN", "IN", msg.Protocol, msg.Payload)
 }

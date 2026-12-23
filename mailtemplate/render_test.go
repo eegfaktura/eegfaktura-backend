@@ -85,6 +85,12 @@ func TestDefaultMatchesLegacyTemplates(t *testing.T) {
 		MeteringPoint, Direction, EndDate, Reason string
 	}{eeg, p, meter, "Bezug", "31.12.2026", "Deine Energiegemeinschaft hat diesen Zählpunkt abgemeldet."}
 
+	consentMissing := struct {
+		Eeg                   *model.Eeg
+		Participant           *model.EegParticipant
+		MeteringPoint, Reason string
+	}{eeg, p, meter, inactive.Reason}
+
 	data := &Data{FirstName: "Maria", LastName: "Muster", MeteringPoints: []string{meter},
 		Direction: "Bezug", EndDate: "31.12.2026", Reason: inactive.Reason, Eeg: eeg}
 
@@ -95,6 +101,7 @@ func TestDefaultMatchesLegacyTemplates(t *testing.T) {
 		{KeyConsentRequest, "AktivierungsEmail-template.html", activation},
 		{KeyZpActive, "zp-complete-mail-template.html", activation},
 		{KeyZpInactive, "zp-inactive-mail-template.html", inactive},
+		{KeyConsentMissing, "consent-missing-mail-template.html", consentMissing},
 	}
 	for _, tc := range cases {
 		t.Run(tc.key, func(t *testing.T) {
@@ -251,12 +258,19 @@ func TestCatalog(t *testing.T) {
 	keys := map[string]bool{}
 	for _, def := range Catalog() {
 		keys[def.Key] = true
-		assert.Equal(t, 2, def.DefaultVersion, "2: fixed footer instead of \"versandt durch\" and logo in the text")
+		if def.Key == KeyConsentMissing {
+			assert.Equal(t, 1, def.DefaultVersion, "new with platform#319, already without \"versandt durch\" and logo")
+		} else {
+			assert.Equal(t, 2, def.DefaultVersion, "2: fixed footer instead of \"versandt durch\" and logo in the text")
+		}
+		// the preview shows the mail's own reason, and one exactly when the mail has the placeholder
+		assert.Equal(t, def.Placeholder("reason") != nil, def.SampleReason != "", def.Key)
+		assert.Equal(t, def.SampleReason, SampleData(&def, nil).Reason, def.Key)
 		assert.NotNil(t, LookupByLegacyConfig(def.LegacyConfig))
 		_, err := public.Templates.ReadFile("templates/" + def.LegacyConfig)
 		assert.NoError(t, err, def.LegacyConfig)
 	}
-	assert.Equal(t, map[string]bool{KeyConsentRequest: true, KeyZpActive: true, KeyZpInactive: true}, keys)
+	assert.Equal(t, map[string]bool{KeyConsentRequest: true, KeyZpActive: true, KeyZpInactive: true, KeyConsentMissing: true}, keys)
 	assert.Nil(t, Lookup("billing-document"))
 }
 

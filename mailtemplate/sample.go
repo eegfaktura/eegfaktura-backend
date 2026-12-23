@@ -7,8 +7,9 @@ import (
 )
 
 // SampleData is the example member for preview and test mails ("Max
-// Mustermann", an example metering point) with the real data of the community.
-func SampleData(eeg *model.Eeg) *Data {
+// Mustermann", an example metering point) with the real data of the community
+// and the sample reason of the mail.
+func SampleData(def *Definition, eeg *model.Eeg) *Data {
 	gridOperator := "Netz Musterland GmbH"
 	if eeg != nil && eeg.OperatorName != "" {
 		gridOperator = eeg.OperatorName
@@ -21,7 +22,7 @@ func SampleData(eeg *model.Eeg) *Data {
 		GridOperator:   gridOperator,
 		Direction:      "Bezug",
 		EndDate:        time.Now().Format("02.01.2006"),
-		Reason:         "Dein Netzbetreiber hat die Datenfreigabe für diesen Zählpunkt beendet, zum Beispiel wegen eines Zählertauschs oder Umzugs.",
+		Reason:         def.SampleReason,
 		Eeg:            eeg,
 	}
 }
