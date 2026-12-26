@@ -8,5 +8,5 @@
   (e.g. 185) stores that code and sends no mail. Only a metering point whose own entry in the message carries 172/173
   gets it (a ZUSTIMMUNG also naming an approved point leaves that one out). No mail for a metering point that takes
   part (172/173 keep an ACTIVE one ACTIVE), for a rejection already recorded with the same code (a repeated message),
-  for other codes, or for a member without e-mail address. A failed mail becomes an error notification for the
+  for other codes (except 203, platform#322), or for a member without e-mail address. A failed mail becomes an error notification for the
   community, the rejection stays applied. The preview of each mail shows its own sample reason.

@@ -16,7 +16,7 @@ import (
 const (
 	consentMissingReasonTimeout   = "Die Datenfreigabe wurde nicht rechtzeitig bestätigt, deshalb ist die Anmeldung leider abgelaufen."
 	consentMissingReasonRefused   = "Du hast die Datenfreigabe abgelehnt."
-	consentMissingReasonWithdrawn = "Du hast deine Zustimmung zur Datenfreigabe im Portal deines Netzbetreibers zurückgezogen, deshalb wurde die Anmeldung abgebrochen."
+	consentMissingReasonWithdrawn = "Du hast deine Zustimmung zur Datenfreigabe zurückgezogen, bevor die Anmeldung abgeschlossen war. Deshalb wurde sie abgebrochen."
 )
 
 // sendConsentMissingMail is a variable so tests can capture the mails.
@@ -47,7 +47,7 @@ type consentMissing struct {
 // written. Only metering points whose own entry in responseData carries the code get the mail: the approval
 // (ZUSTIMMUNG) writes one status for all its points, a point approved with 175 must not hear it was refused. Left
 // out are also a point that takes part (172/173 keep an ACTIVE one ACTIVE: the rejected request was an additional
-// one) and one whose entry already holds this rejection (a repeated message sends no second mail).
+// one; 203 changes only its process state) and one whose entry already holds this rejection (a repeated message sends no second mail).
 func consentMissingOf(ctx context.Context, db database.Database, tenant string, ch statusChange, responseData []model.ResponseData) *consentMissing {
 	// 172 and 173 are stored as INVALID, 203 as REJECTED
 	if (ch.status != model.INVALID && ch.status != model.REJECTED) || ch.statusCode == nil || consentMissingReasonFor(*ch.statusCode) == "" {
