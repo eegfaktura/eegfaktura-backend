@@ -12,23 +12,26 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-// Why the data release is missing; one sentence of the consent-missing mail (platform#319).
+// Why the data release is missing; one sentence of the consent-missing mail (platform#319, #322).
 const (
-	consentMissingReasonTimeout = "Die Datenfreigabe wurde nicht rechtzeitig bestätigt, deshalb ist die Anmeldung leider abgelaufen."
-	consentMissingReasonRefused = "Du hast die Datenfreigabe abgelehnt."
+	consentMissingReasonTimeout   = "Die Datenfreigabe wurde nicht rechtzeitig bestätigt, deshalb ist die Anmeldung leider abgelaufen."
+	consentMissingReasonRefused   = "Du hast die Datenfreigabe abgelehnt."
+	consentMissingReasonWithdrawn = "Du hast deine Zustimmung zur Datenfreigabe im Portal deines Netzbetreibers zurückgezogen, deshalb wurde die Anmeldung abgebrochen."
 )
 
 // sendConsentMissingMail is a variable so tests can capture the mails.
 var sendConsentMissingMail services.SendMailFunc = services.SendMail
 
 // consentMissingReasonFor returns the reason sentence for a rejection code, "" when the code sends no mail: only
-// the member can act on 172 and 173, the other codes concern the community's data.
+// the member can act on 172, 173 and 203, the other codes concern the community's data.
 func consentMissingReasonFor(code int16) string {
 	switch code {
 	case CUSTOMER_DID_NOT_RESPOND_TO_DATA_RELEASE:
 		return consentMissingReasonTimeout
 	case CUSTOMER_HAS_REFUSED_DATA_RELEASE:
 		return consentMissingReasonRefused
+	case CONSENT_WITHDRAWN:
+		return consentMissingReasonWithdrawn
 	default:
 		return ""
 	}
@@ -46,7 +49,8 @@ type consentMissing struct {
 // out are also a point that takes part (172/173 keep an ACTIVE one ACTIVE: the rejected request was an additional
 // one) and one whose entry already holds this rejection (a repeated message sends no second mail).
 func consentMissingOf(ctx context.Context, db database.Database, tenant string, ch statusChange, responseData []model.ResponseData) *consentMissing {
-	if ch.status != model.INVALID || ch.statusCode == nil || consentMissingReasonFor(*ch.statusCode) == "" {
+	// 172 and 173 are stored as INVALID, 203 as REJECTED
+	if (ch.status != model.INVALID && ch.status != model.REJECTED) || ch.statusCode == nil || consentMissingReasonFor(*ch.statusCode) == "" {
 		return nil
 	}
 	var own []string
