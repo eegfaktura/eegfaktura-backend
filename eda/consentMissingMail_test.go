@@ -117,6 +117,27 @@ func TestConsentMissingMail(t *testing.T) {
 		assert.Len(t, *mails, 1)
 	})
 
+	t.Run("consent withdrawn (abort with 203): one mail with its sentence, a repeated message sends none", func(t *testing.T) {
+		const m = "AT0030000000000000000000000319010"
+		meter(m, withMail, "INIT", "APPROVED")
+		mails := captureConsentMissingMails(t)
+		handle(model.EBMS_ONLINE_REG_ABORT, m+":203")
+		require.Len(t, *mails, 1)
+		assert.Contains(t, (*mails)[0].body, consentMissingReasonWithdrawn)
+		assert.Equal(t, string(model.REJECTED), meteringPointOf(t, tenant, m).State)
+		handle(model.EBMS_ONLINE_REG_ABORT, m+":203")
+		assert.Len(t, *mails, 1)
+	})
+
+	t.Run("abort of an active metering point with 203, or without stable communication (204): no mail", func(t *testing.T) {
+		const active, noComm = "AT0030000000000000000000000319011", "AT0030000000000000000000000319012"
+		meter(active, withMail, "ACTIVE", "ACTIVE")
+		meter(noComm, withMail, "INIT", "APPROVED")
+		mails := captureConsentMissingMails(t)
+		handle(model.EBMS_ONLINE_REG_ABORT, active+":203", noComm+":204")
+		assert.Empty(t, *mails)
+	})
+
 	t.Run("active metering point: stays active, no mail", func(t *testing.T) {
 		const m = "AT0030000000000000000000000319004"
 		meter(m, withMail, "ACTIVE", "ACTIVE")

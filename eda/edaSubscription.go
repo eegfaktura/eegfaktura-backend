@@ -43,6 +43,7 @@ const (
 	Zaehlpunkt_befindet_sich_nicht_im_Bereich_der_Energiegemeinschaft = 185
 	PARTICIPATION_FACTOR_OF_100_WOULD_BE_EXCEEDED                     = 188
 	TeilnahmeLimit_wird_ueberschritten                                = 196
+	CONSENT_WITHDRAWN                                                 = 203
 	NO_STABLE_COMMUNICATION_POSSIBLE                                  = 204
 )
 
@@ -331,7 +332,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 	if changes == nil {
 		changes = []statusChange{{status: status, statusCode: statusCode, activeSince: activeSince, meters: meters, codes: codes}}
 	}
-	// the member gets a mail when the data release is missing (172/173, platform#319); decided before the write
+	// the member gets a mail when the data release is missing (172/173/203, platform#319, #322); decided before the write
 	var consentMails []*consentMissing
 	for _, ch := range changes {
 		if len(ch.meters) > 0 && len(ch.status) > 0 {
@@ -363,7 +364,7 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 		}
 	}
 	if len(consentMails) > 0 {
-		// no other mail of this message: the rejections and the approval with 172/173 queue none
+		// no other mail of this message: the rejections, the abort and the approval with 172/173 queue none
 		queueMails = func() { sendConsentMissingMails(ctx, db, eeg.Id, consentMails) }
 	}
 	_ = db.SaveHistory(eeg.Id, msg.MessageCode, msg.Payload.ConversationId, "ADMIN", "IN", msg.Protocol, msg.Payload)
