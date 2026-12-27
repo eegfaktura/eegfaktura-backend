@@ -293,20 +293,6 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 	case model.EBMS_ONLINE_REG_ANSWER, model.EBMS_OFFLINE_REG_ANSWER:
 		// 182/183 are only hints, the registration goes on (platform#276)
 		changes = statusChanges(&msg.Payload, answerOutcome)
-		var pending []string
-		for _, ch := range changes {
-			if ch.status == model.PENDING {
-				pending = append(pending, ch.meters...)
-			}
-		}
-		if len(pending) > 0 {
-			// one pass over all metering points of the message (261031-mm4)
-			queueMails = func() {
-				if err := meteringPointPerformAnswerMsg(ctx, db, sendActivationMail, msg.Payload.EcId, pending, "Aktivierung im Serviceportal", "activation-mail-template.toml"); err != nil {
-					logrus.WithField("tenant", msg.Tenant).Errorf("Perform Answer Message %+v. %v", pending, err.Error())
-				}
-			}
-		}
 	case model.EBMS_ONLINE_REG_INIT, model.EBMS_OFFLINE_REG_INIT:
 		meters = msg.Payload.Meters()
 		codes = []int16{0}
@@ -333,6 +319,17 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 
 	if changes == nil {
 		changes = []statusChange{{status: status, statusCode: statusCode, activeSince: activeSince, meters: meters, codes: codes}}
+	}
+	if msg.MessageCode == model.EBMS_ONLINE_REG_ANSWER || msg.MessageCode == model.EBMS_OFFLINE_REG_ANSWER {
+		var mailMeters []string
+		if changes, mailMeters = openAnswers(ctx, db, eeg.Id, changes); len(mailMeters) > 0 {
+			// one pass over all metering points of the message (261031-mm4)
+			queueMails = func() {
+				if err := meteringPointPerformAnswerMsg(ctx, db, sendActivationMail, msg.Payload.EcId, mailMeters, "Aktivierung im Serviceportal", "activation-mail-template.toml"); err != nil {
+					logrus.WithField("tenant", msg.Tenant).Errorf("Perform Answer Message %+v. %v", mailMeters, err.Error())
+				}
+			}
+		}
 	}
 	// the member gets a mail when the data release is missing (172/173/203, platform#319, #322); decided before the write
 	var consentMails []*consentMissing
@@ -370,6 +367,41 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 		queueMails = func() { sendConsentMissingMails(ctx, db, eeg.Id, consentMails) }
 	}
 	_ = db.SaveHistory(eeg.Id, msg.MessageCode, msg.Payload.ConversationId, "ADMIN", "IN", msg.Protocol, msg.Payload)
+}
+
+// openAnswers leaves out of the changes of an ANTWORT the metering points it no longer concerns, and returns those whose
+// member is asked for the data release (platform#276). A late or repeated answer never takes an approved or active
+// metering point back to PENDING. One that is already PENDING gets no second mail, and a 99 does not replace its hint.
+// A new registration is INIT when its answer arrives.
+func openAnswers(ctx context.Context, db database.Database, tenant string, changes []statusChange) ([]statusChange, []string) {
+	var open []statusChange
+	var mailMeters []string
+	for _, ch := range changes {
+		if ch.status != model.PENDING {
+			continue // no known code: nothing to write
+		}
+		var meters []string
+		for _, m := range ch.meters {
+			var state model.ProcessStatusType
+			if mp, err := db.FindAssignedMeteringById(ctx, tenant, m); err != nil {
+				logrus.WithField("tenant", tenant).WithError(err).Warn("registration answer: can not read the metering point")
+			} else {
+				state = mp.ProcessState
+			}
+			switch {
+			case state == model.ACTIVE || state == model.APPROVED:
+			case state == model.PENDING && *ch.statusCode == MESSAGE_RECEIVED:
+			case state == model.PENDING:
+				meters = append(meters, m)
+			default:
+				meters = append(meters, m)
+				mailMeters = append(mailMeters, m)
+			}
+		}
+		ch.meters = meters
+		open = append(open, ch)
+	}
+	return open, mailMeters
 }
 
 func protocolCmRevImpHandler(ctx context.Context, msg model.SubscribeMessage) {
