@@ -22,7 +22,7 @@ RUN go mod tidy
 RUN go install ./...
 RUN go build -o /usr/local/bin/vfeeg-backend -ldflags="-s -w" server.go
 
-# Laufzeit: schlankes Debian derselben Release wie das Build-Image (golang:1.26.10 = trixie), ohne
+# Laufzeit: schlankes Debian derselben Release wie das Build-Image (golang:1.26.11 = trixie), ohne
 # Go-Toolchain, git, ssh, curl. Das Binary ist dynamisch gegen glibc gelinkt (cgo an), daher kein
 # scratch/static. Gebraucht werden nur CA-Zertifikate (ausgehendes HTTPS, SMTP mit TLS) und Zonendaten
 # (TZ, time.Local). Datierter Tag = unveraenderlich; veroeffentlicht 2026-10-28.
