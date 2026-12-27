@@ -218,3 +218,47 @@ func TestConsentRequestMail_OncePerMeteringPoint(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(all, meter1))
 	assert.Equal(t, 1, strings.Count(all, meter2))
 }
+
+// platform#276: 182 (no smart meter yet) and 183 (allocation above 100 %) in the ANTWORT are hints, the registration
+// goes on: PENDING, consent-request mail, the hint as the stored code. 99 alone replaces a code of an earlier try.
+func TestRegistrationAnswer_HintCodesStayPending(t *testing.T) {
+	const tenant, ecId = "TM000276", "AT00300000000TM000276000000000001"
+	meter := func(i int) string { return fmt.Sprintf("AT0030000000000000000000000276%03d", i) }
+	cases := []struct {
+		codes string
+		code  int
+	}{{"182", 182}, {"183", 183}, {"182,99", 182}, {"99,183", 183}, {"99", 99}}
+	var data []string
+	for i, c := range cases {
+		mailFixture(t, tenant, ecId, meter(i), "hint@example.org", "INIT")
+		data = append(data, fmt.Sprintf(`{"meteringPoint":"%s","responseCode":[%s]}`, meter(i), c.codes))
+	}
+	testDB.DbInstance.MustExec(`UPDATE base.meteringpoint SET "statusCode" = 183 WHERE metering_point_id = $1`, meter(4))
+
+	var bodies []string
+	orig := sendActivationMail
+	sendActivationMail = func(_, _, _ string, _ *string, body *bytes.Buffer, _ []*services.Attachment, _ *services.Attachment) error {
+		bodies = append(bodies, body.String())
+		return nil
+	}
+	t.Cleanup(func() { sendActivationMail = orig })
+
+	msg := model.SubscribeMessage{MessageCode: model.EBMS_ONLINE_REG_ANSWER, Protocol: model.EC_REQ_ONL, Tenant: tenant}
+	require.NoError(t, json.Unmarshal([]byte(fmt.Sprintf(`{"conversationId":"C276","sender":"AT003000","messageCode":"%s","ecId":"%s",
+		"responseData":[%s]}`, model.EBMS_ONLINE_REG_ANSWER, ecId, strings.Join(data, ","))), &msg.Payload))
+	protocolEcReqOnlHandler(context.Background(), msg)
+	flushMails(t)
+
+	require.Len(t, bodies, len(cases), "one consent-request mail per metering point")
+	all := strings.Join(bodies, "\n")
+	for i, c := range cases {
+		var row struct {
+			State string `db:"process_state"`
+			Code  int    `db:"statusCode"`
+		}
+		require.NoError(t, testDB.DbInstance.Get(&row, `SELECT process_state, "statusCode" FROM base.meteringpoint WHERE metering_point_id = $1`, meter(i)))
+		assert.Equal(t, string(model.PENDING), row.State, c.codes)
+		assert.Equal(t, c.code, row.Code, c.codes)
+		assert.Equal(t, 1, strings.Count(all, meter(i)), c.codes)
+	}
+}

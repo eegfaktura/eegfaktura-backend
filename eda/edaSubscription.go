@@ -291,18 +291,20 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 			}
 		}
 	case model.EBMS_ONLINE_REG_ANSWER, model.EBMS_OFFLINE_REG_ANSWER:
-		for _, c := range codes {
-			if c == MESSAGE_RECEIVED {
-				status = model.PENDING
-				// one code per metering point of the message, one pass over all of them (261031-mm4)
-				queueMails = func() {
-					if err := meteringPointPerformAnswerMsg(ctx, db, sendActivationMail, msg.Payload.EcId, meters, "Aktivierung im Serviceportal", "activation-mail-template.toml"); err != nil {
-						logrus.WithField("tenant", msg.Tenant).Errorf("Perform Answer Message %+v. %v", meters, err.Error())
-					}
+		// 182/183 are only hints, the registration goes on (platform#276)
+		changes = statusChanges(&msg.Payload, answerOutcome)
+		var pending []string
+		for _, ch := range changes {
+			if ch.status == model.PENDING {
+				pending = append(pending, ch.meters...)
+			}
+		}
+		if len(pending) > 0 {
+			// one pass over all metering points of the message (261031-mm4)
+			queueMails = func() {
+				if err := meteringPointPerformAnswerMsg(ctx, db, sendActivationMail, msg.Payload.EcId, pending, "Aktivierung im Serviceportal", "activation-mail-template.toml"); err != nil {
+					logrus.WithField("tenant", msg.Tenant).Errorf("Perform Answer Message %+v. %v", pending, err.Error())
 				}
-			} else if c == NO_REMOTELY_READABLE_METER_INSTALLED_YET || c == SUM_OF_REPORTED_ALLOCATION_KEYS_EXCEEDS_100 {
-				status = model.INVALID
-				statusCode = &c
 			}
 		}
 	case model.EBMS_ONLINE_REG_INIT, model.EBMS_OFFLINE_REG_INIT:
