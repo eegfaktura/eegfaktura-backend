@@ -1,6 +1,7 @@
 package mqttclient
 
 import (
+	"crypto/rand"
 	"errors"
 	"slices"
 	"strings"
@@ -181,6 +182,8 @@ func ReceiverFor(eeg *model.Eeg, meter *model.MeteringPoint) (string, error) {
 	return strings.ToUpper(receiver), nil
 }
 
+// createEbmsMessage starts a request with an id of its own: eda-xp skips a request it gets a second time from the broker
+// (platform#323). The id stays between backend and eda-xp; the one the grid operator sees is set there.
 func createEbmsMessage(eeg *model.Eeg, receiver string, code model.EbMsMessageType) model.EbmsMessage {
 	return model.EbmsMessage{
 		Sender:   strings.ToUpper(eeg.RcNumber),
@@ -189,5 +192,6 @@ func createEbmsMessage(eeg *model.Eeg, receiver string, code model.EbMsMessageTy
 		//Receiver:    "max.mustermann",
 		MessageCode: code,
 		EcId:        eeg.CommunityId,
+		RequestId:   rand.Text(),
 	}
 }
