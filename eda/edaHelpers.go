@@ -184,16 +184,36 @@ func rejectionOutcome(codes []int16) statusChange {
 	return ch
 }
 
-// rejectionChanges decides every metering point named in responseData by its own codes and groups the points
+// answerOutcome decides the status of one metering point from its own codes in the ANTWORT of a registration: 99
+// (received) and the hints 182/183 leave it PENDING, the grid operator continues the process in either case
+// (EC_REQ_ONL version 3, platform#276). A hint is stored as the code, web shows it; without one the code is 99, so
+// that no hint or reason of an earlier registration remains. Any other code changes nothing.
+func answerOutcome(codes []int16) statusChange {
+	ch := statusChange{codes: codes}
+	hints := intersectCodes([]int16{NO_REMOTELY_READABLE_METER_INSTALLED_YET, SUM_OF_REPORTED_ALLOCATION_KEYS_EXCEEDS_100}, codes)
+	if len(hints) > 0 {
+		ch.status, ch.statusCode = model.PENDING, &hints[0]
+	} else if slices.Contains(codes, MESSAGE_RECEIVED) {
+		received := int16(MESSAGE_RECEIVED)
+		ch.status, ch.statusCode = model.PENDING, &received
+	}
+	return ch
+}
+
+func rejectionChanges(ebmsMessage *model.EbmsMessage) []statusChange {
+	return statusChanges(ebmsMessage, rejectionOutcome)
+}
+
+// statusChanges decides every metering point named in responseData by its own codes and groups the points
 // with the same status and stored code into one change (261206-mm1). The notification of a group shows the
 // codes of all its points, each once.
-func rejectionChanges(ebmsMessage *model.EbmsMessage) []statusChange {
+func statusChanges(ebmsMessage *model.EbmsMessage, outcome func(codes []int16) statusChange) []statusChange {
 	var changes []statusChange
 	for _, rd := range ebmsMessage.ResponseData {
 		if len(rd.ResponseCode) == 0 {
 			continue
 		}
-		o := rejectionOutcome(rd.ResponseCode)
+		o := outcome(rd.ResponseCode)
 		found := false
 		for i := range changes {
 			c := &changes[i]

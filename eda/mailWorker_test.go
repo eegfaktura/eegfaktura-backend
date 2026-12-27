@@ -218,3 +218,64 @@ func TestConsentRequestMail_OncePerMeteringPoint(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(all, meter1))
 	assert.Equal(t, 1, strings.Count(all, meter2))
 }
+
+// platform#276: 182 (no smart meter yet) and 183 (allocation above 100 %) in the ANTWORT are hints, the registration
+// goes on: PENDING, one consent-request mail, the hint as the stored code. A late or repeated answer changes no
+// metering point that is further along and sends no second mail.
+func TestRegistrationAnswer_HintCodes(t *testing.T) {
+	const tenant, ecId = "TM000276", "AT00300000000TM000276000000000001"
+	cases := []struct {
+		name      string
+		process   string
+		codes     string
+		wantState model.ProcessStatusType
+		wantCode  int // 57 is the code stored before
+		wantMail  int
+	}{
+		{"no smart meter yet", "INIT", "182", model.PENDING, 182, 1},
+		{"allocation above 100 %", "INIT", "183", model.PENDING, 183, 1},
+		{"hint before receipt", "INIT", "182,99", model.PENDING, 182, 1},
+		{"receipt before hint", "INIT", "99,183", model.PENDING, 183, 1},
+		{"receipt replaces an old code", "INIT", "99", model.PENDING, 99, 1},
+		{"new registration after a rejection", "INVALID", "99", model.PENDING, 99, 1},
+		{"unknown code", "INIT", "999", model.INIT, 57, 0},
+		{"hint after the receipt", "PENDING", "182", model.PENDING, 182, 0},
+		{"receipt after the first answer", "PENDING", "99", model.PENDING, 57, 0},
+		{"late hint, approved", "APPROVED", "182", model.APPROVED, 57, 0},
+		{"late hint, active", "ACTIVE", "183", model.ACTIVE, 57, 0},
+		{"late receipt, active", "ACTIVE", "99", model.ACTIVE, 57, 0},
+	}
+	meter := func(i int) string { return fmt.Sprintf("AT0030000000000000000000000276%03d", i) }
+	var data []string
+	for i, c := range cases {
+		mailFixture(t, tenant, ecId, meter(i), "hint@example.org", "INIT")
+		testDB.DbInstance.MustExec(`UPDATE base.meteringpoint SET process_state = $1, "statusCode" = 57 WHERE metering_point_id = $2`, c.process, meter(i))
+		data = append(data, fmt.Sprintf(`{"meteringPoint":"%s","responseCode":[%s]}`, meter(i), c.codes))
+	}
+
+	var bodies []string
+	orig := sendActivationMail
+	sendActivationMail = func(_, _, _ string, _ *string, body *bytes.Buffer, _ []*services.Attachment, _ *services.Attachment) error {
+		bodies = append(bodies, body.String())
+		return nil
+	}
+	t.Cleanup(func() { sendActivationMail = orig })
+
+	msg := model.SubscribeMessage{MessageCode: model.EBMS_ONLINE_REG_ANSWER, Protocol: model.EC_REQ_ONL, Tenant: tenant}
+	require.NoError(t, json.Unmarshal([]byte(fmt.Sprintf(`{"conversationId":"C276","sender":"AT003000","messageCode":"%s","ecId":"%s",
+		"responseData":[%s]}`, model.EBMS_ONLINE_REG_ANSWER, ecId, strings.Join(data, ","))), &msg.Payload))
+	protocolEcReqOnlHandler(context.Background(), msg)
+	flushMails(t)
+
+	all := strings.Join(bodies, "\n")
+	for i, c := range cases {
+		var row struct {
+			State string `db:"process_state"`
+			Code  int    `db:"statusCode"`
+		}
+		require.NoError(t, testDB.DbInstance.Get(&row, `SELECT process_state, "statusCode" FROM base.meteringpoint WHERE metering_point_id = $1`, meter(i)))
+		assert.Equal(t, string(c.wantState), row.State, c.name)
+		assert.Equal(t, c.wantCode, row.Code, c.name)
+		assert.Equal(t, c.wantMail, strings.Count(all, meter(i)), c.name)
+	}
+}
