@@ -11,6 +11,92 @@ README); the release moves them here.
 
 ## [Unreleased]
 
+## [1.30.0] – 2026-12-27
+
+### Added
+- **The access line names the record a request touched**: next to the route template (`http.route`, e.g.
+  `/meteringpoint/{pid}/update/{mid}`) it now writes the values of the path variables as the object
+  `http.route_params`, e.g. `{"pid": "<participant id>", "mid": "AT00…"}`. So a support question such as "who changed
+  this metering point and when" can be answered from the log by participant or metering point. Only id-shaped values
+  are written (letters, digits, `.`, `_`, `:`, `-`, at most 64 characters); anything else in an id's place is left
+  out. A metering point number counts as an id (logging decision of 2026-11-02). Still never logged: the raw path (only the template and the id values),
+  query values, request bodies, and anything about the user (no user id, e-mail, name, user agent or IP).
+- **Member mail „Freigabe fehlt“ (`consent-missing`, platform#319):** when the grid operator rejects the registration
+  of a metering point because the member did not confirm the data release in time (code 173) or refused it (172) – in
+  ABLEHNUNG, ABBRUCH or ZUSTIMMUNG of EC_REQ_ONL/EC_REQ_OFF – the member gets a mail, the community in Cc, as with
+  `zp-inactive`. The mail says that the metering point cannot take part as long as the data release is missing, with
+  one reason sentence per code. It is always on and the fourth mail of the mail-text editor (default version 1). The
+  mail is decided by the code the metering point is stored with: 173 together with a code about the community's data
+  (e.g. 185) stores that code and sends no mail. Only a metering point whose own entry in the message carries 172/173
+  gets it (a ZUSTIMMUNG also naming an approved point leaves that one out). No mail for a metering point that takes
+  part (172/173 keep an ACTIVE one ACTIVE), for a rejection already recorded with the same code (a repeated message),
+  for other codes (except 203, platform#322), or for a member without e-mail address. A failed mail becomes an error notification for the
+  community, the rejection stays applied. The preview of each mail shows its own sample reason.
+- **Mail „Freigabe fehlt“ also when the member withdraws the consent during the registration** (platform#322): ABBRUCH of
+  EC_REQ_ONL/EC_REQ_OFF with code 203 sends the member mail `consent-missing` (platform#319) with its own reason
+  sentence, the community in Cc. Same rules as for 172/173: no mail for a metering point that takes part, for a
+  repeated message, or for a member without e-mail address. An abort with 204 (no stable communication) sends none.
+  A rejection (ABLEHNUNG) with 203, which the process description does not provide for, would send the mail as well.
+
+### Added (contract with eegfaktura-admin)
+- **Bulk change: member number with leading zeros** (platform#318): the rule "Mitgliedsnummer übernehmen" (`COPY`) takes
+  the optional `padLength` (2–10). A member number of digits only gets leading zeros up to that length (`1` with
+  prefix `MIT` and `padLength` 4 → `MIT0001`); a longer number stays as it is. A number with other characters than
+  digits is taken as stored and the hit gets the new hint `H11`. A `padLength` other than 0 (not given) on any other
+  action, or outside 2–10, is refused (400, 6100). Without `padLength` nothing changes.
+
+### Changed
+- **CHANGELOG entries as one file per pull request in `changelog.d/`** (decided 2026-12-14): pull requests no longer
+  conflict at `[Unreleased]`; the release folds the files into this CHANGELOG (format in `changelog.d/README.md`). CI
+  skips commits that change only `CHANGELOG.md` and `changelog.d/` (release pull requests), as before for
+  `CHANGELOG.md` alone.
+- **Import template without personal file properties**: `tests/261124-vorlage-import-stammdaten.xlsx` no longer carries the name of
+  the last editor. Columns, sample row and import behaviour are unchanged; the user guide now serves its own copy.
+- **The notice for an unconfirmed mail says that nothing needs to be done** (pilot feedback): "Der Mailserver hat den
+  Versand nicht rechtzeitig bestätigt. Die Mail ist sehr wahrscheinlich angekommen – es ist nichts zu tun. Nur wenn der
+  Empfänger sie nicht erhalten hat: erneut senden." The former text ("Vor einem erneuten Versand bitte beim Empfänger
+  nachfragen") made users look for a resend function. Same code `W_MAIL_UNCONFIRMED`; the test mail of the mail templates
+  (504) answers with the same text. Since backend#204 this text is only for the mail server's answer "unconfirmed"
+  (202); a send the backend stopped waiting for gets its own text (see the Fixed entry on a mail
+  the backend stopped waiting for).
+- **Every request to eda-xp carries an id of its own** (platform#323, contract with eegfaktura-eda-xp): the existing field
+  `requestId` on `eda/request` is now filled. eda-xp uses it to skip a request the broker delivers a second time after a
+  lost connection, which would otherwise reach the grid operator twice. Older eda-xp versions ignore the value; the
+  request id the grid operator sees is still set by eda-xp. The order of the rollout does not matter.
+
+### Changed (contract with eegfaktura-web)
+- After the grid operator's answer the `statusCode` of a PENDING metering point is the hint (182/183), otherwise 99; until
+  now a code of an earlier registration remained. eegfaktura-web shows the hint next to the status.
+
+### Fixed
+- **Codes 182 and 183 in the grid operator's answer no longer reject the metering point** (platform#276): in ANTWORT of
+  EC_REQ_ONL/EC_REQ_OFF, 182 (no remotely readable meter yet) and 183 (sum of the allocation keys above 100 %) are only
+  hints, the grid operator continues the registration (EC_REQ_ONL version 3). The metering point is now PENDING instead of
+  INVALID and the member gets the mail asking for the data release, as with code 99. In a message with several metering
+  points each one is decided by its own codes. A rejection (ABLEHNUNG) with 183 is unchanged. Metering points already
+  INVALID because of such an answer are not changed.
+- **A late or repeated answer no longer sets an approved or active metering point back to PENDING**, and a metering point
+  already PENDING gets no second mail asking for the data release (platform#276). The answer stays in the process history.
+- **A mail the backend stopped waiting for is no longer reported as "very likely delivered"**: when the mail server did
+  not answer within the backend's time limit, the notice (code `W_MAIL_UNCONFIRMED`, unchanged) now reads "Der
+  Mailserver hat nicht rechtzeitig geantwortet. Ob die Mail verschickt wurde, ist unklar – bitte beim Empfänger
+  nachfragen und sie nur erneut senden, wenn sie nicht angekommen ist." The text "… es ist nichts zu tun" stays for the
+  case the mail server itself answers "unconfirmed" (202). On 15./16.12.2026, during a slow phase of the SMTP relay,
+  about 26 mails were not sent although the notice said they were probably sent. The test mail of the mail templates
+  (504) answers with the matching text.
+- **The backend waits 60 s instead of 30 s for the mail server**, enough for one SMTP step of the xp-connector to hit
+  its read timeout (connect 10 s, 20 s per reply), so in a case like 16.12. it gets the server's verdict ("not sent" or
+  "unconfirmed") instead of giving up first. A relay slow on every step can still take longer; that is reported as
+  unclear. A queued EDA mail can now take up to 65 s; the HTTP timeouts of the test mail (backend 180 s, ingress 175 s)
+  are long enough.
+
+### Security
+- **`github.com/klauspost/compress` 1.18.7 → 1.20.5** (GHSA-fpmh-frq8-7rj8, CVE-2026-116591: panic while decompressing a
+  crafted zstd frame, fixed in 1.20.2). Only the database tests use it (testcontainers); it is not part of the service.
+- **Go 1.26.11** (GO-2026-6859, `net/http` server crash in a `MaxBytesReader` race): the build image (`golang:1.26.11`),
+  CI (`GO_VERSION`) and `go.mod` (`toolchain go1.26.11`; the `go 1.26.0` directive is unchanged) move from 1.26.10 to
+  1.26.11 (released 2026-11-02).
+
 ## [1.29.0] – 2026-12-13
 
 ### Fixed
