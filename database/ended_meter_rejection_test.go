@@ -27,6 +27,7 @@ type endedRejectRow struct {
 	StatusCode       sql.NullInt64  `db:"statusCode"`
 	ModifiedBy       sql.NullString `db:"modifiedBy"`
 	ActiveSince      sql.NullTime   `db:"activesince"`
+	InactiveSince    sql.NullTime   `db:"inactivesince"`
 }
 
 func insertEndedRejectFixture(t *testing.T, tenant string, rows map[string][3]string) {
@@ -61,7 +62,7 @@ func readEndedRejectRow(t *testing.T, q interface {
 }, tenant, meter string) endedRejectRow {
 	t.Helper()
 	var r endedRejectRow
-	require.NoError(t, q.QueryRowx(`SELECT process_state, last_process_state, status, "statusCode", "modifiedBy", activesince
+	require.NoError(t, q.QueryRowx(`SELECT process_state, last_process_state, status, "statusCode", "modifiedBy", activesince, inactivesince
 		FROM base.meteringpoint WHERE tenant = $1 AND metering_point_id = $2 AND flag = 1`, tenant, meter).StructScan(&r))
 	return r
 }

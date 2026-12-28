@@ -277,6 +277,12 @@ func (h *ParticipantHandler) confirmParticipant() middleware.JWTHandlerFunc {
 				respondWith(r.Context(), w, http.StatusBadRequest, tenant, err)
 				return
 			}
+			// web stores the response: the dates the activation set; the write succeeded, so a failed read is no error
+			if stored, err := h.db.QueryParticipant(r.Context(), tenant, participantId); err != nil {
+				log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Warn("can not read the confirmed participant")
+			} else {
+				participant = stored
+			}
 		}
 		respondWithJSON(w, http.StatusCreated, participant)
 	}

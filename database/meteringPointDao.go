@@ -790,7 +790,8 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 		}
 		updateRecord["inactivesince"] = civil.DateFor(2999, 12, 31)
 	} else if processState == model.ACTIVE {
-		// activation without a date (offline confirmation, admin): no empty end date, an existing one stays
+		// activation without a date (offline confirmation, admin): no empty dates, existing ones stay
+		updateRecord["activesince"] = activeSinceOrRegistered(goqu.C("inactivesince"))
 		updateRecord["inactivesince"] = goqu.COALESCE(goqu.C("inactivesince"), civil.DateFor(2999, 12, 31))
 	}
 
@@ -841,6 +842,19 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 	return err
 }
 
+// activeSinceOrRegistered keeps the start date of an entry and fills an empty one with registeredSince, but never after
+// the end date. Every write of an end date needs it: web reads an end date without a start as "since 1970"
+// (platform#117). LEAST ignores a NULL.
+func activeSinceOrRegistered(end interface{}) goqu.Expression {
+	return goqu.COALESCE(goqu.C("activesince"), goqu.Func("LEAST", goqu.C("registeredSince"), end))
+}
+
+// startOfEndedEntry is activeSinceOrRegistered for the writes that reach entries of every status: an INIT entry never
+// took part, its start date stays as it is.
+func startOfEndedEntry(end civil.Date) goqu.Expression {
+	return goqu.Case().When(goqu.C("status").Eq(string(model.S_INIT)), goqu.C("activesince")).Else(activeSinceOrRegistered(end))
+}
+
 func meteringPointRevoke(ctx context.Context, db *sqlx.DB, tenant, meterId string, consentEnd civil.Date) error {
 
 	log.WithContext(ctx).Debugf("Revoke Meter: %s at %v\n", meterId, consentEnd)
@@ -851,6 +865,7 @@ func meteringPointRevoke(ctx context.Context, db *sqlx.DB, tenant, meterId strin
 			"status":        model.INACTIVE,
 			"modifiedAt":    civil.Now(),
 			"modifiedBy":    "EVU",
+			"activesince":   startOfEndedEntry(consentEnd),
 			"inactivesince": consentEnd}).
 		Where(goqu.Ex{
 			"tenant":            goqu.Op{"eq": tenant},
@@ -877,6 +892,7 @@ func meteringPointRevokeActive(ctx context.Context, db *sqlx.DB, tenant, meterId
 			"status":        model.INACTIVE,
 			"modifiedAt":    civil.Now(),
 			"modifiedBy":    "EVU",
+			"activesince":   activeSinceOrRegistered(inactiveSince),
 			"inactivesince": inactiveSince}).
 		Where(
 			goqu.C("tenant").Eq(tenant),
@@ -1011,7 +1027,8 @@ func meteringPointRevokeByConsentId(ctx context.Context, db *sqlx.DB, receiver s
 			return nil, err
 		}
 
-		// Every entry that took part gets the end date; an INIT entry without one keeps it empty (platform#117).
+		// Every entry except INIT gets the end date, and a start date if it has none; an INIT entry without dates keeps
+		// them empty (platform#117).
 		// An entry that ends here (status not INIT, start date set) while it carries a rejection goes to
 		// INACTIVE like a rejected re-registration of an ended entry; the rejection goes to
 		// last_process_state (konzept-zaehlpunkt-ausblenden.md, part 2).
@@ -1026,8 +1043,9 @@ func meteringPointRevokeByConsentId(ctx context.Context, db *sqlx.DB, receiver s
 					When(endsRejected, goqu.C("process_state")).Else(goqu.C("last_process_state")),
 				"status": goqu.Case().
 					When(goqu.C("status").Eq("INIT"), model.S_INIT).Else(model.S_INACTIVE),
-				"modifiedAt": civil.Now(),
-				"modifiedBy": "EVU",
+				"modifiedAt":  civil.Now(),
+				"modifiedBy":  "EVU",
+				"activesince": startOfEndedEntry(consentEnd),
 				"inactivesince": goqu.Case().
 					When(goqu.And(goqu.C("status").Eq("INIT"), goqu.C("inactivesince").IsNull()), goqu.C("inactivesince")).Else(consentEnd),
 			}).

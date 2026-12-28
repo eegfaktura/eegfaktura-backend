@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 
 	"at.ourproject/vfeeg-backend/model"
@@ -10,21 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// endDateRow reads the dates and states of the assigned entry of a metering point; "" is NULL.
-func endDateRow(t *testing.T, tenant, meter string) (r struct {
-	Status        string `db:"status"`
-	ProcessState  string `db:"process_state"`
-	LastState     string `db:"last_process_state"`
-	ActiveSince   string `db:"activesince"`
-	InactiveSince string `db:"inactivesince"`
-}) {
-	t.Helper()
-	require.NoError(t, testDB.DbInstance.Get(&r, `SELECT status, process_state,
-		COALESCE(last_process_state, '') AS last_process_state,
-		COALESCE(to_char(activesince, 'YYYY-MM-DD'), '') AS activesince,
-		COALESCE(to_char(inactivesince, 'YYYY-MM-DD'), '') AS inactivesince
-		FROM base.meteringpoint WHERE tenant = $1 AND metering_point_id = $2 AND flag = 1`, tenant, meter))
-	return
+// day formats a date column, "" for NULL.
+func day(d sql.NullTime) string {
+	if !d.Valid {
+		return ""
+	}
+	return d.Time.Format("2006-01-02")
 }
 
 // platform#117: a revocation (CCMI/CCMC) of an entry without an end date sets one; only an INIT entry stays without.
@@ -39,6 +31,8 @@ func TestMeteringPointRevokeByConsentId_emptyEndDate(t *testing.T) {
 		activeRejected = "AT0030000000000000000000990117002"
 		inactive       = "AT0030000000000000000000990117003"
 		initial        = "AT0030000000000000000000990117004"
+		noStart        = "AT0030000000000000000000990117005"
+		lateStart      = "AT0030000000000000000000990117006"
 	)
 	removeTestTenant(t, tenant)
 	_, err = testDB.DbInstance.Exec(`INSERT INTO base.eeg (tenant, name, description, "rcNumber", area, gridoperator_code,
@@ -52,38 +46,103 @@ func TestMeteringPointRevokeByConsentId_emptyEndDate(t *testing.T) {
 		activeRejected: {"ACTIVE", "INVALID", ""},
 		inactive:       {"INACTIVE", "INACTIVE", ""},
 		initial:        {"INIT", "PENDING", ""},
+		noStart:        {"ACTIVE", "ACTIVE", "2999-12-31"},
+		lateStart:      {"ACTIVE", "ACTIVE", "2999-12-31"},
 	})
+	_, err = testDB.DbInstance.Exec(`UPDATE base.meteringpoint SET activesince = NULL
+		WHERE tenant = $1 AND metering_point_id NOT IN ($2, $3)`, tenant, active, activeRejected)
+	require.NoError(t, err)
+	_, err = testDB.DbInstance.Exec(`UPDATE base.meteringpoint SET "registeredSince" = '2026-11-15'
+		WHERE tenant = $1 AND metering_point_id = $2`, tenant, lateStart)
+	require.NoError(t, err)
 	_, err = testDB.DbInstance.Exec(`UPDATE base.meteringpoint SET consent_id = 'C-' || right(metering_point_id, 3)
 		WHERE tenant = $1`, tenant)
 	require.NoError(t, err)
 
 	end := civil.DateFor(2026, 10, 1)
-	for meter, consent := range map[string]string{active: "C-001", activeRejected: "C-002", inactive: "C-003", initial: "C-004"} {
+	for meter, consent := range map[string]string{active: "C-001", activeRejected: "C-002", inactive: "C-003", initial: "C-004",
+		noStart: "C-005", lateStart: "C-006"} {
 		revoked, err := db.MeteringPointRevokeByConsentId(ctx, "", &consent, meter, end)
 		require.NoError(t, err)
 		require.Len(t, revoked, 1)
 	}
 
-	r := endDateRow(t, tenant, active)
-	assert.Equal(t, "2026-10-01", r.InactiveSince)
+	read := func(meter string) endedRejectRow { return readEndedRejectRow(t, testDB.DbInstance, tenant, meter) }
+	r := read(active)
+	assert.Equal(t, "2026-10-01", day(r.InactiveSince))
+	assert.Equal(t, "2024-03-06", day(r.ActiveSince), "existing start stays")
 	assert.Equal(t, "INACTIVE", r.Status)
 	assert.Equal(t, "INACTIVE", r.ProcessState)
 
 	// ends here with a rejection on it: INACTIVE, the rejection is kept (as with an end date before)
-	r = endDateRow(t, tenant, activeRejected)
-	assert.Equal(t, "2026-10-01", r.InactiveSince)
+	r = read(activeRejected)
+	assert.Equal(t, "2026-10-01", day(r.InactiveSince))
 	assert.Equal(t, "INACTIVE", r.ProcessState)
-	assert.Equal(t, "INVALID", r.LastState)
+	assert.Equal(t, "INVALID", r.LastProcessState.String)
 
-	assert.Equal(t, "2026-10-01", endDateRow(t, tenant, inactive).InactiveSince)
+	for _, m := range []string{inactive, noStart} {
+		r = read(m)
+		assert.Equal(t, "2026-10-01", day(r.InactiveSince), m)
+		assert.Equal(t, "2024-03-06", day(r.ActiveSince), "empty start: registeredSince, "+m)
+	}
+	r = read(lateStart)
+	assert.Equal(t, "2026-10-01", day(r.ActiveSince), "registeredSince after the end date: the start is the end date")
 
-	r = endDateRow(t, tenant, initial)
-	assert.Empty(t, r.InactiveSince, "INIT: stays without end date")
+	r = read(initial)
+	assert.Empty(t, day(r.InactiveSince), "INIT: stays without end date")
+	assert.Empty(t, day(r.ActiveSince), "INIT: stays without start date")
 	assert.Equal(t, "INIT", r.Status)
 }
 
-// platform#117: an activation without a date (offline confirmation, admin status update) sets the open end when the
-// end date is empty; existing dates stay and no start date is made up.
+// platform#117: the two other writes of an end date (admin status INACTIVE, the grid operator's answer to a
+// deregistration) fill an empty start date too.
+func TestMeteringPointRevoke_fillsEmptyStartDate(t *testing.T) {
+	ctx := context.Background()
+	db, err := GetTestDB(ctx, testDB)
+	require.NoError(t, err)
+
+	const tenant = "TE000120"
+	const (
+		admin      = "AT0030000000000000000000990120001"
+		adminLate  = "AT0030000000000000000000990120002"
+		answer     = "AT0030000000000000000000990120003"
+		answerLate = "AT0030000000000000000000990120004"
+		kept       = "AT0030000000000000000000990120005"
+	)
+	removeTestTenant(t, tenant)
+	t.Cleanup(func() { removeTestTenant(t, tenant) })
+	rows := map[string][3]string{}
+	for _, m := range []string{admin, adminLate, answer, answerLate, kept} {
+		rows[m] = [3]string{"ACTIVE", "ACTIVE", "2999-12-31"}
+	}
+	insertEndedRejectFixture(t, tenant, rows)
+	_, err = testDB.DbInstance.Exec(`UPDATE base.meteringpoint SET activesince = NULL
+		WHERE tenant = $1 AND metering_point_id <> $2`, tenant, kept)
+	require.NoError(t, err)
+	_, err = testDB.DbInstance.Exec(`UPDATE base.meteringpoint SET "registeredSince" = '2026-11-15'
+		WHERE tenant = $1 AND metering_point_id IN ($2, $3)`, tenant, adminLate, answerLate)
+	require.NoError(t, err)
+
+	end := civil.DateFor(2026, 10, 1)
+	for _, m := range []string{admin, adminLate, kept} {
+		require.NoError(t, db.MeteringPointRevoke(ctx, tenant, m, end))
+	}
+	for _, m := range []string{answer, answerLate} {
+		changed, err := db.MeteringPointRevokeActive(ctx, tenant, m, end)
+		require.NoError(t, err)
+		require.True(t, changed)
+	}
+
+	for m, start := range map[string]string{admin: "2024-03-06", answer: "2024-03-06", kept: "2024-03-06",
+		adminLate: "2026-10-01", answerLate: "2026-10-01"} {
+		r := readEndedRejectRow(t, testDB.DbInstance, tenant, m)
+		assert.Equal(t, start, day(r.ActiveSince), m)
+		assert.Equal(t, "2026-10-01", day(r.InactiveSince), m)
+	}
+}
+
+// platform#117: an activation without a date (offline confirmation, admin status update) fills an empty start date with
+// registeredSince (never after the end date) and an empty end date with the open end; existing dates stay.
 func TestMeteringPointsSetStatus_activationWithoutDate(t *testing.T) {
 	ctx := context.Background()
 	db, err := GetTestDB(ctx, testDB)
@@ -96,6 +155,7 @@ func TestMeteringPointsSetStatus_activationWithoutDate(t *testing.T) {
 		adminEmpty = "AT0030000000000000000000990118003"
 		adminEnded = "AT0030000000000000000000990118004"
 		pending    = "AT0030000000000000000000990118005"
+		lateStart  = "AT0030000000000000000000990118006"
 	)
 	removeTestTenant(t, tenant)
 	t.Cleanup(func() { removeTestTenant(t, tenant) })
@@ -105,28 +165,35 @@ func TestMeteringPointsSetStatus_activationWithoutDate(t *testing.T) {
 		adminEmpty: {"INIT", "NEW", ""},
 		adminEnded: {"INACTIVE", "INACTIVE", "2026-10-11"},
 		pending:    {"INIT", "NEW", ""},
+		lateStart:  {"INACTIVE", "INACTIVE", "2026-10-11"},
 	})
 	_, err = testDB.DbInstance.Exec(`UPDATE base.meteringpoint SET activesince = NULL
-		WHERE tenant = $1 AND status = 'INIT'`, tenant)
+		WHERE tenant = $1 AND (status = 'INIT' OR metering_point_id = $2)`, tenant, lateStart)
+	require.NoError(t, err)
+	_, err = testDB.DbInstance.Exec(`UPDATE base.meteringpoint SET "registeredSince" = '2026-11-15'
+		WHERE tenant = $1 AND metering_point_id = $2`, tenant, lateStart)
 	require.NoError(t, err)
 
-	require.NoError(t, db.MeteringPointsSetStatus(ctx, tenant, model.ACTIVE, nil, []string{empty, ended}, nil, nil))
+	require.NoError(t, db.MeteringPointsSetStatus(ctx, tenant, model.ACTIVE, nil, []string{empty, ended, lateStart}, nil, nil))
 	for _, m := range []string{adminEmpty, adminEnded} {
 		require.NoError(t, db.UpdateProcessStatus(ctx, tenant, []string{m}, model.ACTIVE, nil, nil, nil, nil))
 	}
 	require.NoError(t, db.MeteringPointsSetStatus(ctx, tenant, model.PENDING, nil, []string{pending}, nil, nil))
 
+	read := func(meter string) endedRejectRow { return readEndedRejectRow(t, testDB.DbInstance, tenant, meter) }
 	for _, m := range []string{empty, adminEmpty} {
-		r := endDateRow(t, tenant, m)
-		assert.Equal(t, "2999-12-31", r.InactiveSince, m)
-		assert.Empty(t, r.ActiveSince, m)
+		r := read(m)
+		assert.Equal(t, "2999-12-31", day(r.InactiveSince), m)
+		assert.Equal(t, "2024-03-06", day(r.ActiveSince), m)
 		assert.Equal(t, "ACTIVE", r.Status, m)
 	}
 	for _, m := range []string{ended, adminEnded} {
-		r := endDateRow(t, tenant, m)
-		assert.Equal(t, "2026-10-11", r.InactiveSince, m)
-		assert.Equal(t, "2024-03-06", r.ActiveSince, m)
-		assert.Equal(t, "ACTIVE", r.Status, m)
+		r := read(m)
+		assert.Equal(t, "2026-10-11", day(r.InactiveSince), m)
+		assert.Equal(t, "2024-03-06", day(r.ActiveSince), m)
 	}
-	assert.Empty(t, endDateRow(t, tenant, pending).InactiveSince, "only an activation sets the open end")
+	assert.Equal(t, "2026-10-11", day(read(lateStart).ActiveSince), "start never after the end date")
+	r := read(pending)
+	assert.Empty(t, day(r.InactiveSince), "only an activation sets the dates")
+	assert.Empty(t, day(r.ActiveSince))
 }
