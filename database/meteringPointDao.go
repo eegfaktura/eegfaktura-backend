@@ -789,6 +789,9 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 			updateRecord["activesince"] = goqu.Case().When(goqu.C("status").Eq(string(model.S_INIT)), *activeSince).Else(keep)
 		}
 		updateRecord["inactivesince"] = civil.DateFor(2999, 12, 31)
+	} else if processState == model.ACTIVE {
+		// activation without a date (offline confirmation, admin): no empty end date, an existing one stays
+		updateRecord["inactivesince"] = goqu.COALESCE(goqu.C("inactivesince"), civil.DateFor(2999, 12, 31))
 	}
 
 	/**
@@ -1008,11 +1011,12 @@ func meteringPointRevokeByConsentId(ctx context.Context, db *sqlx.DB, receiver s
 			return nil, err
 		}
 
-		// An entry that ends here (status not INIT, start and end date set) while it carries a rejection goes to
+		// Every entry that took part gets the end date; an INIT entry without one keeps it empty (platform#117).
+		// An entry that ends here (status not INIT, start date set) while it carries a rejection goes to
 		// INACTIVE like a rejected re-registration of an ended entry; the rejection goes to
 		// last_process_state (konzept-zaehlpunkt-ausblenden.md, part 2).
-		endsRejected := goqu.And(goqu.C("status").Neq("INIT"), goqu.C("inactivesince").IsNotNull(),
-			goqu.C("activesince").IsNotNull(), goqu.C("process_state").In(string(model.INVALID), string(model.REJECTED)))
+		endsRejected := goqu.And(goqu.C("status").Neq("INIT"), goqu.C("activesince").IsNotNull(),
+			goqu.C("process_state").In(string(model.INVALID), string(model.REJECTED)))
 		_, err = tx.Update(TABLE_METERINGPOINT).
 			Set(goqu.Record{
 				"process_state": goqu.Case().
@@ -1022,9 +1026,10 @@ func meteringPointRevokeByConsentId(ctx context.Context, db *sqlx.DB, receiver s
 					When(endsRejected, goqu.C("process_state")).Else(goqu.C("last_process_state")),
 				"status": goqu.Case().
 					When(goqu.C("status").Eq("INIT"), model.S_INIT).Else(model.S_INACTIVE),
-				"modifiedAt":    civil.Now(),
-				"modifiedBy":    "EVU",
-				"inactivesince": goqu.Case().When(goqu.C("inactivesince").IsNotNull(), consentEnd).Else(goqu.C("inactivesince")),
+				"modifiedAt": civil.Now(),
+				"modifiedBy": "EVU",
+				"inactivesince": goqu.Case().
+					When(goqu.And(goqu.C("status").Eq("INIT"), goqu.C("inactivesince").IsNull()), goqu.C("inactivesince")).Else(consentEnd),
 			}).
 			Where(where).
 			Executor().ExecContext(ctx)
