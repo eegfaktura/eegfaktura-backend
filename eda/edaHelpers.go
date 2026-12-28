@@ -162,8 +162,8 @@ func rejectionOutcome(codes []int16) statusChange {
 	var ch statusChange
 	ch.codes = codes
 	if codesContains(REJECTED_IGNORE_CODES, codes) {
+		// the notification shows the grid operator's codes: web reads "0" as "already assigned and active" (156)
 		ch.status = model.RESTORE
-		ch.codes = []int16{0}
 	} else if codesContains(REJECTED_VALID_CODES, codes) {
 		ch.status = model.ACTIVE
 		ch.activeSince = civil.NullDate{Date: civil.Today(), Valid: true}

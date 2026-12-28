@@ -356,9 +356,9 @@ func protocolEcReqOnlHandler(ctx context.Context, msg model.SubscribeMessage) {
 				} else if mail != nil {
 					consentMails = append(consentMails, mail)
 				}
-				if err = db.SaveNotification(eeg.Id, msg.MessageCode, ch.meters, convertCodes2Strings(ch.codes), msg.Protocol); err != nil {
-					logrus.WithError(err).Error("can not save notification")
-				}
+			}
+			if err = db.SaveNotification(eeg.Id, msg.MessageCode, ch.meters, convertCodes2Strings(ch.codes), msg.Protocol); err != nil {
+				logrus.WithError(err).Error("can not save notification")
 			}
 		}
 	}
