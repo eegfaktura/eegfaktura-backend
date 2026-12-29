@@ -271,7 +271,7 @@ func (h *ParticipantHandler) confirmParticipant() middleware.JWTHandlerFunc {
 				meterIds = append(meterIds, m.MeteringPoint)
 				m.Status = model.S_ACTIVE
 			}
-			err := h.db.MeteringPointsSetStatus(r.Context(), tenant, model.ACTIVE, nil, meterIds, nil, nil)
+			err := h.db.ActivateMeteringPointsOffline(r.Context(), tenant, meterIds)
 			if err != nil {
 				log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to confirm participant.")
 				respondWith(r.Context(), w, http.StatusBadRequest, tenant, err)
