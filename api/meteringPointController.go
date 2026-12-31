@@ -659,6 +659,10 @@ func (h *MeteringHandler) requestRevokeMeteringPoint() middleware.JWTHandlerFunc
 		}
 
 		if eeg.Online {
+			if rerr := checkConsentEnd(util.DayInVienna(time.UnixMilli(request.From)), today()); rerr != nil {
+				rejectRevoke(r.Context(), w, tenant, rerr)
+				return
+			}
 			errorList := []string{}
 			active, err := h.db.FindActiveMeteringByIds(r.Context(), tenant, meters)
 			if err != nil {
@@ -733,6 +737,17 @@ func revokeReason(raw string) (*string, *model.VfeegError) {
 func xmlChar(r rune) bool {
 	return r == 0x9 || r == 0xA || r == 0xD || (r >= 0x20 && r <= 0xD7FF) || (r >= 0xE000 && r <= 0xFFFD) ||
 		(r >= 0x10000 && r <= 0x10FFFF)
+}
+
+// checkConsentEnd refuses a consent end the grid operator would reject (CM_REV_SP: from the current day to the 30th
+// working day after it, platform#327). The last day is the one of a registration; only the first day differs.
+func checkConsentEnd(end, day civil.Date) *model.VfeegError {
+	if _, last := util.RegistrationWindow(day); end.Before(day) || end.After(last) {
+		return model.ErrRevokeConsentEnd(fmt.Errorf("Das Ende der Datenfreigabe (%s) muss zwischen heute und dem %s liegen "+
+			"(höchstens %d Arbeitstage im Voraus). Es wurde nichts gesendet.",
+			end.Format(germanDate), last.Format(germanDate), util.RegistrationWorkingDays))
+	}
+	return nil
 }
 
 // rejectRevoke answers a revoke request with invalid input: 400, logged once at warn (the input itself is not logged).

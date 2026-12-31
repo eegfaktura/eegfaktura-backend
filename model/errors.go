@@ -158,7 +158,7 @@ var ErrRevokeRequest = PartialWrap(5012)
 // A revoke of which at least one metering point has no active entry of the member: nothing is sent.
 var ErrRevokeNotActive = PartialWrap(5013)
 
-// A revoke request without consent end: nothing is sent.
+// A revoke request without consent end or with one outside the allowed days (platform#327): nothing is sent.
 var ErrRevokeConsentEnd = PartialWrap(5014)
 
 var ErrFindMeter = PartialWrap(3100)
