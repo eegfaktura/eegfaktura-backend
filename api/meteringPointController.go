@@ -659,7 +659,8 @@ func (h *MeteringHandler) requestRevokeMeteringPoint() middleware.JWTHandlerFunc
 		}
 
 		if eeg.Online {
-			if rerr := checkConsentEnd(util.DayInVienna(time.UnixMilli(request.From)), today()); rerr != nil {
+			end := util.DayInVienna(time.UnixMilli(request.From))
+			if rerr := checkConsentEnd(end, today()); rerr != nil {
 				rejectRevoke(r.Context(), w, tenant, rerr)
 				return
 			}
@@ -681,6 +682,16 @@ func (h *MeteringHandler) requestRevokeMeteringPoint() middleware.JWTHandlerFunc
 			for _, id := range meters {
 				if !slices.ContainsFunc(own, func(o *model.MeteringPoint) bool { return o.MeteringPoint == id }) {
 					rejectRevoke(r.Context(), w, tenant, model.ErrRevokeNotActive(errors.New("Mindestens ein Zählpunkt hat keine aktive Datenfreigabe dieses Mitglieds.")))
+					return
+				}
+			}
+			// a participation that starts later: the grid operator's confirmation would be dropped as one of an earlier
+			// participation (meteringPointRevokeActive) and the metering point would stay active
+			for _, m := range own {
+				if m.State != nil && m.State.ActiveSince.Valid && end.Before(m.State.ActiveSince.Date) {
+					rejectRevoke(r.Context(), w, tenant, model.ErrRevokeConsentEnd(fmt.Errorf("Der Zählpunkt %s ist erst ab %s "+
+						"aktiv; das Ende der Datenfreigabe darf nicht davor liegen. Es wurde nichts gesendet.",
+						m.MeteringPoint, m.State.ActiveSince.Date.Format(germanDate))))
 					return
 				}
 			}
