@@ -72,7 +72,7 @@ func TestConsentMissingMail(t *testing.T) {
 		require.Len(t, *mails, 1)
 		got := (*mails)[0]
 		assert.Equal(t, "anna@example.org", got.to)
-		assert.Equal(t, "Dein Zählpunkt nimmt noch nicht an der Energiegemeinschaft teil", got.subject)
+		assert.Equal(t, "Dein Zählpunkt nimmt derzeit nicht an der Energiegemeinschaft teil", got.subject)
 		require.NotNil(t, got.cc)
 		assert.Equal(t, "test@example.org", *got.cc)
 		assert.Contains(t, got.body, m)

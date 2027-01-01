@@ -2,13 +2,13 @@
 <html lang="de">
 <head>
     <meta charset="UTF-8">
-    <title>Zählpunkt nimmt noch nicht an der Energiegemeinschaft teil</title>
+    <title>Zählpunkt nimmt derzeit nicht an der Energiegemeinschaft teil</title>
 </head>
 <body>
 <p>Hallo {{.Participant.FirstName}},</p>
-<p>die Anmeldung deines Zählpunkts <strong>{{.MeteringPoint}}</strong> bei der Energiegemeinschaft {{if .Eeg.Description}}{{.Eeg.Description}}{{else}}{{.Eeg.Name}}{{end}} konnte nicht abgeschlossen werden.</p>
+<p>die Anmeldung deines Zählpunkts <strong>{{.MeteringPoint}}</strong> bei unserer Energiegemeinschaft {{if .Eeg.Description}}{{.Eeg.Description}}{{else}}{{.Eeg.Name}}{{end}} konnte nicht abgeschlossen werden.</p>
 <p>{{.Reason}}</p>
-<p>Solange die Datenfreigabe fehlt, kann dein Zählpunkt nicht an der Energiegemeinschaft teilnehmen, und du kannst ihre Vorteile noch nicht nutzen. Möchtest du teilnehmen oder war das ein Versehen, melde dich bitte bei deiner Energiegemeinschaft – wir helfen dir gerne weiter.</p>
+<p>Dein Zählpunkt nimmt daher derzeit nicht an der Energiegemeinschaft teil. Die Datenfreigabe für diese Anmeldung kannst du nicht mehr nachholen. Wenn du teilnehmen möchtest, melde dich bitte bei uns, dann besprechen wir die nächsten Schritte. Unsere Kontaktdaten findest du unten. Wenn du nicht teilnehmen möchtest, musst du nichts weiter tun.</p>
 <p>Mit besten Grüßen</p>
 <div>{{.Eeg.Description}}</div>
 <div>{{.Eeg.Zip}} {{.Eeg.City}}, {{.Eeg.Street}} {{.Eeg.StreetNumber}}</div>
