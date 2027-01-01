@@ -271,11 +271,17 @@ func (h *ParticipantHandler) confirmParticipant() middleware.JWTHandlerFunc {
 				meterIds = append(meterIds, m.MeteringPoint)
 				m.Status = model.S_ACTIVE
 			}
-			err := h.db.MeteringPointsSetStatus(r.Context(), tenant, model.ACTIVE, nil, meterIds, nil, nil)
+			err := h.db.ActivateMeteringPointsOffline(r.Context(), tenant, meterIds)
 			if err != nil {
 				log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Error("failed to confirm participant.")
 				respondWith(r.Context(), w, http.StatusBadRequest, tenant, err)
 				return
+			}
+			// web stores the response: the dates the activation set; the write succeeded, so a failed read is no error
+			if stored, err := h.db.QueryParticipant(r.Context(), tenant, participantId); err != nil {
+				log.WithContext(r.Context()).WithField("tenant", tenant).WithError(err).Warn("can not read the confirmed participant")
+			} else {
+				participant = stored
 			}
 		}
 		respondWithJSON(w, http.StatusCreated, participant)

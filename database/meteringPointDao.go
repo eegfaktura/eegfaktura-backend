@@ -33,6 +33,9 @@ type MeteringPointRepository interface {
 	// (ABSCHLUSS, code 156): on the first activation of an entry its date replaces a provisional activesince.
 	// withoutGap: activeSince is only a fallback (code 156), the reactivation leaves no supply gap (platform#310).
 	ActivateMeteringPointsByGridOperator(ctx context.Context, tenant string, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string, withoutGap bool) error
+	// ActivateMeteringPointsOffline sets the metering points ACTIVE when a community that is not online confirms a
+	// member: there is no grid operator's date, so empty dates are filled (platform#117).
+	ActivateMeteringPointsOffline(ctx context.Context, tenant string, meterId []string) error
 	FindActiveMeteringByIds(ctx context.Context, tenant string, meterIds []string) ([]*model.MeteringPoint, error)
 	FindMeteringPointsActivePeriod(ctx context.Context, tenant string, activeSince, inactiveSince int64) ([]*model.MeteringPoint, error)
 	FindMeteringByStatus(ctx context.Context, tenant, meterId string, status model.StatusType) (*model.MeteringPoint, error)
@@ -69,7 +72,7 @@ func (db *sqlDatabase) RestoreMeteringPointProcessState(ctx context.Context, ten
 }
 
 func (db *sqlDatabase) MeteringPointsSetStatus(ctx context.Context, tenant string, processState model.ProcessStatusType, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string) error {
-	return meteringPointsSetStatus(ctx, db.db, tenant, processState, statusCode, meterId, activeSince, consentId, false, false)
+	return meteringPointsSetStatus(ctx, db.db, tenant, processState, statusCode, meterId, activeSince, consentId, false, false, false)
 }
 
 func (db *sqlDatabase) MeteringPointsNewlyRejected(ctx context.Context, tenant string, meterIds []string, statusCode int16) ([]string, error) {
@@ -77,7 +80,11 @@ func (db *sqlDatabase) MeteringPointsNewlyRejected(ctx context.Context, tenant s
 }
 
 func (db *sqlDatabase) ActivateMeteringPointsByGridOperator(ctx context.Context, tenant string, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string, withoutGap bool) error {
-	return meteringPointsSetStatus(ctx, db.db, tenant, model.ACTIVE, statusCode, meterId, activeSince, consentId, true, withoutGap)
+	return meteringPointsSetStatus(ctx, db.db, tenant, model.ACTIVE, statusCode, meterId, activeSince, consentId, true, withoutGap, false)
+}
+
+func (db *sqlDatabase) ActivateMeteringPointsOffline(ctx context.Context, tenant string, meterId []string) error {
+	return meteringPointsSetStatus(ctx, db.db, tenant, model.ACTIVE, nil, meterId, nil, nil, false, false, true)
 }
 
 func (db *sqlDatabase) FindActiveMeteringByIds(ctx context.Context, tenant string, meterIds []string) ([]*model.MeteringPoint, error) {
@@ -724,7 +731,8 @@ func meteringPointsNewlyRejected(ctx context.Context, db *sqlx.DB, tenant string
 // (flag == 1) of the metering points of the tenant: for the EDA answers and the admin's status update.
 // gridOperatorDate: the date is the grid operator's (ActivateMeteringPointsByGridOperator).
 // withoutGap: activeSince is only a fallback (EDA code 156), so no supply gap is recorded (platform#310).
-func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, processState model.ProcessStatusType, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string, gridOperatorDate, withoutGap bool) error {
+// offlineConfirmation: ACTIVE without a date that fills empty dates (ActivateMeteringPointsOffline).
+func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, processState model.ProcessStatusType, statusCode *int16, meterId []string, activeSince *civil.Date, consentId *string, gridOperatorDate, withoutGap, offlineConfirmation bool) error {
 
 	// setStatus In case of the ABSCHLUSS message is received before the APPROVED message the processtatus should remain in ACTIVE mode.
 	setStatus := func(status model.ProcessStatusType) goqu.Expression {
@@ -789,6 +797,11 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 			updateRecord["activesince"] = goqu.Case().When(goqu.C("status").Eq(string(model.S_INIT)), *activeSince).Else(keep)
 		}
 		updateRecord["inactivesince"] = civil.DateFor(2999, 12, 31)
+	} else if offlineConfirmation {
+		// empty dates are filled, existing ones stay. The admin's ACTIVE without a date leaves both untouched, so
+		// that a later date of the grid operator is still taken (platform#272).
+		updateRecord["activesince"] = participationStart(goqu.C("inactivesince"))
+		updateRecord["inactivesince"] = goqu.COALESCE(goqu.C("inactivesince"), civil.DateFor(2999, 12, 31))
 	}
 
 	/**
@@ -838,6 +851,22 @@ func meteringPointsSetStatus(ctx context.Context, db *sqlx.DB, tenant string, pr
 	return err
 }
 
+// participationStart keeps the start date of an entry and fills an empty one with the later of registeredSince and the
+// member's participantSince, but never after end. GREATEST and LEAST ignore a NULL.
+func participationStart(end interface{}) goqu.Expression {
+	participantSince := goqu.L(`(SELECT "participantSince" FROM ` + TABLE_PARTICIPANT + ` WHERE id = ` +
+		TABLE_METERINGPOINT + `.participant_id)`)
+	return goqu.COALESCE(goqu.C("activesince"),
+		goqu.Func("LEAST", goqu.Func("GREATEST", goqu.C("registeredSince"), participantSince), end))
+}
+
+// startOnRevocation fills the empty start date of an entry that takes part (status ACTIVE) when a revocation gives it
+// an end date: web reads an end date without a start as "since 1970" (platform#117). An INIT or INACTIVE entry without
+// a start keeps it empty.
+func startOnRevocation(end civil.Date) goqu.Expression {
+	return goqu.Case().When(goqu.C("status").Eq(string(model.S_ACTIVE)), participationStart(end)).Else(goqu.C("activesince"))
+}
+
 func meteringPointRevoke(ctx context.Context, db *sqlx.DB, tenant, meterId string, consentEnd civil.Date) error {
 
 	log.WithContext(ctx).Debugf("Revoke Meter: %s at %v\n", meterId, consentEnd)
@@ -848,6 +877,7 @@ func meteringPointRevoke(ctx context.Context, db *sqlx.DB, tenant, meterId strin
 			"status":        model.INACTIVE,
 			"modifiedAt":    civil.Now(),
 			"modifiedBy":    "EVU",
+			"activesince":   startOnRevocation(consentEnd),
 			"inactivesince": consentEnd}).
 		Where(goqu.Ex{
 			"tenant":            goqu.Op{"eq": tenant},
@@ -874,6 +904,7 @@ func meteringPointRevokeActive(ctx context.Context, db *sqlx.DB, tenant, meterId
 			"status":        model.INACTIVE,
 			"modifiedAt":    civil.Now(),
 			"modifiedBy":    "EVU",
+			"activesince":   participationStart(inactiveSince),
 			"inactivesince": inactiveSince}).
 		Where(
 			goqu.C("tenant").Eq(tenant),
@@ -1008,11 +1039,15 @@ func meteringPointRevokeByConsentId(ctx context.Context, db *sqlx.DB, receiver s
 			return nil, err
 		}
 
-		// An entry that ends here (status not INIT, start and end date set) while it carries a rejection goes to
+		// The end date is set on every entry that already has one, on every ACTIVE entry and on an INACTIVE entry with a
+		// start date; an INIT entry without an end date and an INACTIVE one without dates get none. Only an ACTIVE entry
+		// gets an empty start date filled (platform#117).
+		// An entry that ends here (status ACTIVE, or not INIT with a start date) while it carries a rejection goes to
 		// INACTIVE like a rejected re-registration of an ended entry; the rejection goes to
 		// last_process_state (konzept-zaehlpunkt-ausblenden.md, part 2).
-		endsRejected := goqu.And(goqu.C("status").Neq("INIT"), goqu.C("inactivesince").IsNotNull(),
-			goqu.C("activesince").IsNotNull(), goqu.C("process_state").In(string(model.INVALID), string(model.REJECTED)))
+		endsRejected := goqu.And(goqu.C("status").Neq("INIT"),
+			goqu.Or(goqu.C("status").Eq(string(model.S_ACTIVE)), goqu.C("activesince").IsNotNull()),
+			goqu.C("process_state").In(string(model.INVALID), string(model.REJECTED)))
 		_, err = tx.Update(TABLE_METERINGPOINT).
 			Set(goqu.Record{
 				"process_state": goqu.Case().
@@ -1022,9 +1057,12 @@ func meteringPointRevokeByConsentId(ctx context.Context, db *sqlx.DB, receiver s
 					When(endsRejected, goqu.C("process_state")).Else(goqu.C("last_process_state")),
 				"status": goqu.Case().
 					When(goqu.C("status").Eq("INIT"), model.S_INIT).Else(model.S_INACTIVE),
-				"modifiedAt":    civil.Now(),
-				"modifiedBy":    "EVU",
-				"inactivesince": goqu.Case().When(goqu.C("inactivesince").IsNotNull(), consentEnd).Else(goqu.C("inactivesince")),
+				"modifiedAt":  civil.Now(),
+				"modifiedBy":  "EVU",
+				"activesince": startOnRevocation(consentEnd),
+				"inactivesince": goqu.Case().When(goqu.And(goqu.C("inactivesince").IsNull(), goqu.Or(goqu.C("status").Eq("INIT"),
+					goqu.And(goqu.C("status").Neq(string(model.S_ACTIVE)), goqu.C("activesince").IsNull()))),
+					goqu.C("inactivesince")).Else(consentEnd),
 			}).
 			Where(where).
 			Executor().ExecContext(ctx)
