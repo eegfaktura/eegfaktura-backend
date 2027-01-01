@@ -659,6 +659,11 @@ func (h *MeteringHandler) requestRevokeMeteringPoint() middleware.JWTHandlerFunc
 		}
 
 		if eeg.Online {
+			end := util.DayInVienna(time.UnixMilli(request.From))
+			if rerr := checkConsentEnd(end, today()); rerr != nil {
+				rejectRevoke(r.Context(), w, tenant, rerr)
+				return
+			}
 			errorList := []string{}
 			active, err := h.db.FindActiveMeteringByIds(r.Context(), tenant, meters)
 			if err != nil {
@@ -677,6 +682,16 @@ func (h *MeteringHandler) requestRevokeMeteringPoint() middleware.JWTHandlerFunc
 			for _, id := range meters {
 				if !slices.ContainsFunc(own, func(o *model.MeteringPoint) bool { return o.MeteringPoint == id }) {
 					rejectRevoke(r.Context(), w, tenant, model.ErrRevokeNotActive(errors.New("Mindestens ein Zählpunkt hat keine aktive Datenfreigabe dieses Mitglieds.")))
+					return
+				}
+			}
+			// a participation that starts later: the grid operator's confirmation would be dropped as one of an earlier
+			// participation (meteringPointRevokeActive) and the metering point would stay active
+			for _, m := range own {
+				if m.State != nil && m.State.ActiveSince.Valid && end.Before(m.State.ActiveSince.Date) {
+					rejectRevoke(r.Context(), w, tenant, model.ErrRevokeConsentEnd(fmt.Errorf("Der Zählpunkt %s ist erst ab %s "+
+						"aktiv; das Ende der Datenfreigabe darf nicht davor liegen. Es wurde nichts gesendet.",
+						m.MeteringPoint, m.State.ActiveSince.Date.Format(germanDate))))
 					return
 				}
 			}
@@ -733,6 +748,17 @@ func revokeReason(raw string) (*string, *model.VfeegError) {
 func xmlChar(r rune) bool {
 	return r == 0x9 || r == 0xA || r == 0xD || (r >= 0x20 && r <= 0xD7FF) || (r >= 0xE000 && r <= 0xFFFD) ||
 		(r >= 0x10000 && r <= 0x10FFFF)
+}
+
+// checkConsentEnd refuses a consent end the grid operator would reject (CM_REV_SP: from the current day to the 30th
+// working day after it, platform#327). The last day is the one of a registration; only the first day differs.
+func checkConsentEnd(end, day civil.Date) *model.VfeegError {
+	if _, last := util.RegistrationWindow(day); end.Before(day) || end.After(last) {
+		return model.ErrRevokeConsentEnd(fmt.Errorf("Das Ende der Datenfreigabe (%s) muss zwischen heute und dem %s liegen "+
+			"(höchstens %d Arbeitstage im Voraus). Es wurde nichts gesendet.",
+			end.Format(germanDate), last.Format(germanDate), util.RegistrationWorkingDays))
+	}
+	return nil
 }
 
 // rejectRevoke answers a revoke request with invalid input: 400, logged once at warn (the input itself is not logged).

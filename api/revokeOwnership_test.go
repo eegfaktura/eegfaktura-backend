@@ -11,6 +11,7 @@ import (
 	"at.ourproject/vfeeg-backend/model"
 	mqttclient "at.ourproject/vfeeg-backend/mqtt"
 	"github.com/gorilla/mux"
+	"github.com/jjeffery/civil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,6 +24,7 @@ type revokeSent struct {
 // revoke posts a revoke for pid in TE001006 (online) and records what goes to eda-xp.
 func revoke(t *testing.T, pid string, body string) (*httptest.ResponseRecorder, []revokeSent) {
 	t.Helper()
+	fixToday(t, civil.DateFor(2026, 11, 2)) // the day of "from" in the requests: ends today
 	var sent []revokeSent
 	orig := mqttclient.RevokeMeteringPoint
 	t.Cleanup(func() { mqttclient.RevokeMeteringPoint = orig })
