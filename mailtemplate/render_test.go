@@ -258,11 +258,7 @@ func TestCatalog(t *testing.T) {
 	keys := map[string]bool{}
 	for _, def := range Catalog() {
 		keys[def.Key] = true
-		if def.Key == KeyConsentMissing {
-			assert.Equal(t, 1, def.DefaultVersion, "new with platform#319, already without \"versandt durch\" and logo")
-		} else {
-			assert.Equal(t, 2, def.DefaultVersion, "2: fixed footer instead of \"versandt durch\" and logo in the text")
-		}
+		assert.Equal(t, 2, def.DefaultVersion, "2: fixed footer instead of \"versandt durch\" and logo in the text; consent missing: clearer text")
 		// the preview shows the mail's own reason, and one exactly when the mail has the placeholder
 		assert.Equal(t, def.Placeholder("reason") != nil, def.SampleReason != "", def.Key)
 		assert.Equal(t, def.SampleReason, SampleData(&def, nil).Reason, def.Key)

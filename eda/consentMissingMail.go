@@ -14,9 +14,9 @@ import (
 
 // Why the data release is missing; one sentence of the consent-missing mail (platform#319, #322).
 const (
-	consentMissingReasonTimeout   = "Die Datenfreigabe wurde nicht rechtzeitig bestätigt, deshalb ist die Anmeldung leider abgelaufen."
-	consentMissingReasonRefused   = "Du hast die Datenfreigabe abgelehnt."
-	consentMissingReasonWithdrawn = "Du hast deine Zustimmung zur Datenfreigabe zurückgezogen, bevor die Anmeldung abgeschlossen war. Deshalb wurde sie abgebrochen."
+	consentMissingReasonTimeout   = "Deine Bestätigung der Datenfreigabe ist bei deinem Netzbetreiber nicht rechtzeitig eingelangt. Deshalb ist die Anmeldung abgelaufen."
+	consentMissingReasonRefused   = "Du hast die Datenfreigabe bei deinem Netzbetreiber abgelehnt."
+	consentMissingReasonWithdrawn = "Du hast die Datenfreigabe zurückgezogen, bevor die Anmeldung abgeschlossen war. Deshalb wurde die Anmeldung abgebrochen."
 )
 
 // sendConsentMissingMail is a variable so tests can capture the mails.

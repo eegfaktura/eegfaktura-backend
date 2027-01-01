@@ -179,15 +179,15 @@ var catalog = []Definition{
 		Placeholders: []Placeholder{phFirstName, phLastName, phNumber, phMeter, phMeters, phReason,
 			phEegName, phEegEmail, phEegPhone, phEegWebsite, phContactBlock},
 		Limits:         memberMailLimits,
-		DefaultVersion: 1,
-		DefaultSubject: "Dein Zählpunkt nimmt noch nicht an der Energiegemeinschaft teil",
+		DefaultVersion: 2,
+		DefaultSubject: "Dein Zählpunkt nimmt derzeit nicht an der Energiegemeinschaft teil",
 		DefaultBody: `<p>Hallo <span data-ph="member.firstName">Vorname</span>,</p>
-<p>die Anmeldung deines Zählpunkts <strong><span data-ph="meteringPoint">Zählpunkt</span></strong> bei der Energiegemeinschaft <span data-ph="eeg.name">Name der EEG</span> konnte nicht abgeschlossen werden.</p>
+<p>die Anmeldung deines Zählpunkts <strong><span data-ph="meteringPoint">Zählpunkt</span></strong> bei unserer Energiegemeinschaft <span data-ph="eeg.name">Name der EEG</span> konnte nicht abgeschlossen werden.</p>
 <p><span data-ph="reason">Grund</span></p>
-<p>Solange die Datenfreigabe fehlt, kann dein Zählpunkt nicht an der Energiegemeinschaft teilnehmen, und du kannst ihre Vorteile noch nicht nutzen. Möchtest du teilnehmen oder war das ein Versehen, melde dich bitte bei deiner Energiegemeinschaft – wir helfen dir gerne weiter.</p>
+<p>Dein Zählpunkt nimmt daher derzeit nicht an der Energiegemeinschaft teil. Die Datenfreigabe für diese Anmeldung kannst du nicht mehr nachholen. Wenn du teilnehmen möchtest, melde dich bitte bei uns, dann besprechen wir die nächsten Schritte. Unsere Kontaktdaten findest du unten. Wenn du nicht teilnehmen möchtest, musst du nichts weiter tun.</p>
 ` + defaultSignature,
 		LegacyConfig: "consent-missing-mail-template.toml",
-		SampleReason: "Die Datenfreigabe wurde nicht rechtzeitig bestätigt, deshalb ist die Anmeldung leider abgelaufen.",
+		SampleReason: "Deine Bestätigung der Datenfreigabe ist bei deinem Netzbetreiber nicht rechtzeitig eingelangt. Deshalb ist die Anmeldung abgelaufen.",
 	},
 }
 

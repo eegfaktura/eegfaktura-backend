@@ -11,7 +11,7 @@ import (
 const ConsentMissingMailTemplate = "consent-missing-mail-template.toml"
 
 // ConsentMissingMailSubject is the subject of that mail.
-const ConsentMissingMailSubject = "Dein Zählpunkt nimmt noch nicht an der Energiegemeinschaft teil"
+const ConsentMissingMailSubject = "Dein Zählpunkt nimmt derzeit nicht an der Energiegemeinschaft teil"
 
 // ConsentMissingMailData is what the consent-missing mail template renders.
 type ConsentMissingMailData struct {
